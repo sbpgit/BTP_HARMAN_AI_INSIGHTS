@@ -32,17 +32,19 @@ module.exports = function repo() {
     changes: (scenario, where = {}) => SELECT.from(E.ScenarioChanges).where({ scenario, ...where }),
     kpi: (scenario) => SELECT.one.from(E.ScenarioKPIs).where({ scenario }),
     scenario: (ID) => SELECT.one.from(E.Scenarios).where({ ID }),
-    // master data is small and static per request -> cache
-    products: () => once('products', async () =>
-      Object.fromEntries((await SELECT.from(E.Products)).map(p => [p.ID, p]))),
-    customers: () => once('customers', async () =>
-      Object.fromEntries((await SELECT.from(E.Customers)).map(c => [c.ID, c]))),
-    resources: () => once('resources', async () =>
-      Object.fromEntries((await SELECT.from(E.Resources)).map(r => [r.ID, r]))),
-    bom: () => once('bom', () => SELECT.from(E.BOMItems)),
-    routing: () => once('routing', () => SELECT.from(E.ProductionSourceResources)),
-    lanes: () => once('lanes', () => SELECT.from(E.TransportationLanes)),
-    sourcing: () => once('sourcing', () => SELECT.from(E.SupplierSourcing)),
+    // master data is not replicated: the engine treats every lookup as optional
+    products: async () => ({}),
+    customers: async () => ({}),
+    resources: async () => ({}),
+    bom: async () => [],
+    routing: async () => [],
+    lanes: async () => [],
+    sourcing: async () => [],
+    // subjects that have planning results, used to route free-text questions
+    resourceIds: (scenario) => once(`res|${scenario}`, async () =>
+      (await SELECT.distinct.from(E.CapacityLoad).columns('resource').where({ scenario })).map(r => r.resource)),
+    shortageProducts: (scenario) => once(`prd|${scenario}`, async () =>
+      (await SELECT.distinct.from(E.ComponentShortages).columns('product').where({ scenario, shortage_flag: true })).map(r => r.product)),
     saveExplanation: (row) => INSERT.into(E.Explanations).entries(row),
   };
 };

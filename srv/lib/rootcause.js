@@ -122,6 +122,7 @@ class RootCauseEngine {
       this.r.products(),
     ]);
     const src = sourcing.filter((s) => s.product_id === product);
+    const supplier = src[0]?.supplier_id || ctx.supplier;
     const lt = n(src[0]?.planned_delivery_weeks);
     const firstShort = series.find((s) => s.shortage_flag);
     const after = firstShort ? series.filter((s) => s.week > firstShort.week) : [];
@@ -150,7 +151,7 @@ class RootCauseEngine {
     const recs = [];
     const need = n(ctx.componentShortfall) || Math.abs(maxDeficit);
     recs.push({
-      lever: `Expedite / re-negotiate allocation with ${src[0]?.supplier_id || 'supplier'}`,
+      lever: `Expedite / re-negotiate allocation with ${supplier || 'supplier'}`,
       detail: `Request ${fmt(need)} x ${product} at ${location} by ${wk(week)}` +
         (insideLT ? ` (inside the ${lt}-week planned delivery time: only expedite or broker buy possible, no standard PO)` : ''),
       quantifiedBenefit: ctx.fgShortfall ? `Recovers up to ${fmt(ctx.fgShortfall)} FG units for order ${ctx.orderId}` : `Closes max deficit of ${fmt(Math.abs(maxDeficit))}`,
@@ -166,7 +167,7 @@ class RootCauseEngine {
         feasibility: 'High (planning decision, configure as allocation / priority rule)',
       });
     }
-    if (src.length <= 1) {
+    if (src.length === 1) {
       recs.push({
         lever: 'Qualify alternate source',
         detail: `${product} is single-sourced from ${src[0]?.supplier_id}. Add alternate supplier / form-fit-function substitute in the source list.`,
@@ -177,7 +178,7 @@ class RootCauseEngine {
     return {
       driver,
       facts: {
-        component: product, location, bomLevel: products[product]?.bom_level, supplier: src[0]?.supplier_id,
+        component: product, location, bomLevel: products[product]?.bom_level ?? ctx.bomLevel, supplier,
         supplierLeadTimeWeeks: lt, constraintWeek: week, insideSupplierLeadTime: insideLT,
         firstShortageWeek: firstShort?.week ?? null, recoveryWeek: recovery?.week ?? null,
         maxCumulativeDeficit: maxDeficit, scenarioChanges: changes.map(({ object_id, attribute, base_value, scenario_value, reason }) => ({ object_id, attribute, base_value, scenario_value, reason })),
@@ -348,9 +349,30 @@ class RootCauseEngine {
   }
 
   async analyzeEvent(scenario, e, ctx = {}) {
-    if (e.constraint_type === 'MATERIAL')
-      return this.analyzeMaterial(scenario, e.constraint_product, e.constraint_location, e.constraint_week,
-        { ...ctx, componentShortfall: e.component_shortfall_qty, fgShortfall: e.fg_shortfall_qty, orderId: e.order_id });
+    if (e.constraint_type === 'MATERIAL') {
+      const a = await this.analyzeMaterial(scenario, e.constraint_product, e.constraint_location, e.constraint_week,
+        { ...ctx, componentShortfall: e.component_shortfall_qty, fgShortfall: e.fg_shortfall_qty, orderId: e.order_id, supplier: e.supplier, bomLevel: e.bom_level });
+      return e.detail ? { ...a, driver: e.detail } : a;
+    }
+    if (e.detail) { // LEAD_TIME / PAST_DUE from IBP data: the statement comes with the event
+      const pullIn = {
+        lever: `Pull in ${e.constraint_object}`,
+        detail: `Bring the receipt of ${e.constraint_product} at ${e.constraint_location} forward (check capacity and inputs upstream)`,
+        quantifiedBenefit: `Up to ${fmt(e.component_shortfall_qty)} units of ${e.constraint_product} for order ${e.order_id}`,
+        feasibility: 'Depends on capacity and material upstream',
+      };
+      const recs = e.constraint_type === 'PAST_DUE' ? [{
+        lever: 'Agree a new delivery date with the customer',
+        detail: `The requested date has passed; confirm the date of the earliest planned supply (${e.constraint_object}) and update the sales order`,
+        quantifiedBenefit: 'Realistic confirmation instead of a past-due backlog',
+        feasibility: 'High (customer service decision)',
+      }, pullIn] : [pullIn];
+      return {
+        driver: e.detail,
+        facts: { object: e.constraint_object, product: e.constraint_product, location: e.constraint_location, bomLevel: e.bom_level, path: e.root_cause_path },
+        recs,
+      };
+    }
     if (e.constraint_type === 'CAPACITY')
       return this.analyzeCapacity(scenario, e.constraint_object, e.constraint_week,
         { ...ctx, fgShortfall: e.component_shortfall_qty, product: e.constraint_product, hours: undefined });
@@ -361,18 +383,20 @@ class RootCauseEngine {
   async explainOrder(scenario, orderId) {
     const o = await this.r.order(scenario, orderId);
     if (!o) throw Object.assign(new Error(`Order ${orderId} not found in scenario ${scenario}`), { code: 404 });
-    const [events, tree, products, customers] = await Promise.all([
+    const [events, tree, products, customers, run] = await Promise.all([
       this.r.events(scenario, { order_id: orderId }),
       this.peggingTree(scenario, orderId),
       this.r.products(),
       this.r.customers(),
+      this.r.scenario(scenario),
     ]);
-    const baseOrder = scenario !== 'BASE' ? await this.r.order('BASE', orderId) : null;
+    const baseId = run?.baseline || 'BASE';
+    const baseOrder = baseId !== scenario ? await this.r.order(baseId, orderId) : null;
     const price = n(products[o.product]?.unit_value_usd);
     const leaves = [];
     const walk = (node, path) => {
       const p = [...path, `${node.product}@${node.location}`];
-      if (!node.children.length) leaves.push({ path: p.join(' > '), supplyType: node.supply_type, element: node.supply_element, week: node.supply_week, qty: n(node.pegged_qty), bomLevel: node.bom_level });
+      if (!node.children.length) leaves.push({ path: p.join(' > '), supplyType: node.supply_type, element: node.supply_element, week: node.supply_week, qty: n(node.pegged_qty), unit: node.uom || undefined, bomLevel: node.bom_level });
       node.children.forEach((c) => walk(c, p));
     };
     tree.forEach((r) => walk(r, []));
@@ -417,11 +441,14 @@ class RootCauseEngine {
     const primary = rootCauses[0];
     const headline = o.status === 'ON_TIME'
       ? `Order ${orderId} (${o.customer}, ${o.product}) ${statusText}; fully pegged down to BOM level ${deepest}.`
+      : !primary
+      ? `Order ${orderId} (${o.customer}, ${fmt(o.order_qty)} x ${o.product}) ${statusText}; no constraint event was recorded for it.`
       : `Order ${orderId} (${o.customer}, ${fmt(o.order_qty)} x ${o.product}) ${statusText}: ` +
         `${primary.type.toLowerCase().replace('_', ' ')} constraint on ${primary.object} at ${primary.location}` +
         (primary.bomLevel ? ` (BOM level ${primary.bomLevel})` : '') + ` in ${wk(primary.week)}.`;
     const facts = {
-      order: { id: orderId, customer: o.customer, customerName: customers[o.customer]?.name, priority: o.priority, product: o.product, location: o.location, requestedWeek: o.req_week, requestedDate: o.req_date, qty: n(o.order_qty), onTime: n(o.confirmed_on_time), late: n(o.confirmed_late), unconfirmed: n(o.unconfirmed), scheduleLines: o.schedule_lines, revenueAtRiskUsd: n(o.revenue_at_risk_usd) },
+      order: { id: orderId, customer: o.customer, customerName: customers[o.customer]?.name, priority: o.priority, product: o.product, location: o.location, unit: o.uom || 'units', requestedWeek: o.req_week, requestedDate: o.req_date, qty: n(o.order_qty), onTime: n(o.confirmed_on_time), late: n(o.confirmed_late), unconfirmed: n(o.unconfirmed), scheduleLines: o.schedule_lines, revenueAtRiskUsd: n(o.revenue_at_risk_usd) },
+      planningRun: run?.description,
       baselineStatus: baseOrder ? { status: baseOrder.status, onTime: n(baseOrder.confirmed_on_time) } : null,
       pegging: { deepestBomLevel: deepest, leafSupplyElements: leaves.slice(0, 40), leafCount: leaves.length, peggedToChangedSupply: peggedToChanged },
       constraints: analyses.map((a) => ({ type: a.event.constraint_type, object: a.event.constraint_object, primary: a.event.is_primary, path: a.event.root_cause_path, driver: a.driver, details: a.facts })),
@@ -441,13 +468,14 @@ class RootCauseEngine {
       return { fg, customer, orders: rows.length, fgShortfall: sum(rows, (r) => r.fg_shortfall_qty), usd: sum(rows, (r) => r.fg_shortfall_qty) * n(products[fg]?.unit_value_usd) };
     }).sort((x, y) => y.usd - x.usd);
     const totalUsd = sum(byFg, (x) => x.usd);
+    const bomLevel = products[product]?.bom_level ?? series[0].bom_level;
     const headline = firstShort
-      ? `${product} at ${location} (BOM level ${products[product]?.bom_level}) goes short in ${wk(firstShort.week)}` +
+      ? `${product} at ${location}${bomLevel != null ? ` (BOM level ${bomLevel})` : ''} goes short in ${wk(firstShort.week)}` +
         (a.facts.recoveryWeek != null ? `, recovers in ${wk(a.facts.recoveryWeek)}` : ', no recovery inside the horizon') +
         `; ${events.length} order(s) across ${new Set(byFg.map((b) => b.customer)).size} customer(s) impacted, ${usd(totalUsd)} revenue at risk.`
       : `${product} at ${location} has no projected shortage in ${scenario}.`;
     const rootCauses = firstShort ? [{
-      rank: 1, type: 'MATERIAL', object: product, location, bomLevel: products[product]?.bom_level, week: firstShort.week,
+      rank: 1, type: 'MATERIAL', object: product, location, bomLevel, week: firstShort.week,
       impactFgQty: sum(byFg, (b) => b.fgShortfall), impactUsd: totalUsd, driver: a.driver,
       evidence: `Cumulative balance min ${fmt(a.facts.maxCumulativeDeficit)}`,
     }] : [];
@@ -494,12 +522,30 @@ class RootCauseEngine {
 
   /** Explains the outcome of a planning run vs a baseline run */
   async explainRun(scenario, baseline = 'BASE') {
-    const [kpi, kpiB, sc, products, events, eventsB, changes] = await Promise.all([
+    const [kpi, kpiB, sc, products, events, eventsB, changes, scB] = await Promise.all([
       this.r.kpi(scenario), this.r.kpi(baseline), this.r.scenario(scenario), this.r.products(),
       this.r.events(scenario, { is_primary: true }), this.r.events(baseline, { is_primary: true }),
-      this.r.changes(scenario),
+      this.r.changes(scenario), this.r.scenario(baseline),
     ]);
     if (!kpi) throw Object.assign(new Error(`Scenario ${scenario} not found`), { code: 404 });
+    const baseName = scB?.name || baseline;
+    // where the shortfall sits: by product/location and customer, and the largest open orders (entry points for the agent)
+    const orders = await this.r.orders(scenario);
+    const open = (o) => n(o.confirmed_late) + n(o.unconfirmed);
+    const lateOrders = orders.filter((o) => open(o) > 0);
+    const top5 = (rows, keyFn, pick) => Object.values(groupBy(rows, keyFn))
+      .map((rr) => ({ ...pick(rr[0]), orders: rr.length, lateQty: sum(rr, (r) => r.confirmed_late), unconfirmedQty: sum(rr, (r) => r.unconfirmed) }))
+      .sort((a, b) => b.lateQty + b.unconfirmedQty - (a.lateQty + a.unconfirmedQty)).slice(0, 5);
+    const shortfall = {
+      unit: orders.find((o) => o.uom)?.uom || 'units',
+      ordersNotOnTime: lateOrders.length, ordersTotal: orders.length,
+      byProductLocation: top5(lateOrders, (o) => `${o.product}@${o.location}`, (o) => ({ product: o.product, location: o.location })),
+      byCustomer: top5(lateOrders, (o) => o.customer, (o) => ({ customer: o.customer })),
+      largestOpenOrders: [...lateOrders].sort((a, b) => open(b) - open(a)).slice(0, 5).map((o) => ({
+        order: o.order_id, customer: o.customer, product: o.product, location: o.location, requestedDate: o.req_date,
+        openQty: open(o), status: o.status, constraint: o.primary_constraint_object || undefined,
+      })),
+    };
     const agg = (evts) => Object.fromEntries(Object.entries(groupBy(evts, (e) => `${e.constraint_type}|${e.constraint_object}`)).map(([k, rows]) => [k, {
       type: rows[0].constraint_type, object: rows[0].constraint_object, location: rows[0].constraint_location,
       product: rows[0].constraint_product, bomLevel: rows[0].bom_level,
@@ -552,18 +598,20 @@ class RootCauseEngine {
     const d = (a, b) => Math.round((n(a) - n(b)) * 100) / 100;
     const top2 = pct(sum(groups.slice(0, 2), (g) => g.usd), total);
     const headline = `${sc?.name || scenario}: on-time fill rate ${n(kpi.on_time_fill_rate_pct)}%` +
-      (scenario !== baseline ? ` (${d(kpi.on_time_fill_rate_pct, kpiB?.on_time_fill_rate_pct) >= 0 ? '+' : ''}${d(kpi.on_time_fill_rate_pct, kpiB?.on_time_fill_rate_pct)} pts vs ${baseline})` : '') +
+      (scenario !== baseline ? ` (${d(kpi.on_time_fill_rate_pct, kpiB?.on_time_fill_rate_pct) >= 0 ? '+' : ''}${d(kpi.on_time_fill_rate_pct, kpiB?.on_time_fill_rate_pct)} pts vs ${baseName})` : '') +
       `, ${usd(kpi.revenue_at_risk_usd)} revenue at risk` +
-      (groups.length ? `; top ${Math.min(2, groups.length)} constraint(s) explain ${top2}% of the shortfall value.` : '.');
+      (groups.length && total ? `; top ${Math.min(2, groups.length)} constraint(s) explain ${top2}% of the shortfall value.` : '.');
     return {
       subjectType: 'RUN', subjectId: scenario, scenario, headline, rootCauses, recommendations: dedupe(recommendations),
       facts: {
         scenario: sc, kpi, baselineKpi: kpiB,
-        planningPolicy: {
+        // policy of the bundled test data; runs from IBP describe themselves in scenario.description
+        planningPolicy: sc?.baseline ? undefined : {
           sequencing: 'Orders planned by requested week, then customer priority (OEM_B=1, OEM_A=2, OEM_C=3)',
           lateness: 'Up to 4 weeks late confirmation, remainder unconfirmed',
           constraints: 'Finite material (confirmed POs + supplier capacity after planned delivery time) and finite resource capacity',
         },
+        shortfall,
         scenarioChanges: changes.length, changeSummary: [...new Set(changes.map((c) => c.reason))],
         constraintGroups: groups, absorbedChanges: absorbed,
       },

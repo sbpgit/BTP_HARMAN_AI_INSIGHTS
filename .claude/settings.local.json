@@ -8,7 +8,32 @@
       "Bash(awk '{print $2}')",
       "Bash(grep -v -E \"\\(_VI|Trans|Message\\)$\")",
       "Bash(grep -E \"PRODUCT$|LOCATION$|CUSTOMER$|RESOURCE|SOURCEPRODUCTION$|SOURCEITEM$|SOURCELOCATION$|SOURCERESOURCE$|SUPPLIER\")",
-      "Bash(awk '/^  entity SDSOURCEPRODUCTION \\\\{/,/^  \\\\};?$/' srv/external/IBPMasterDataAPI.cds)"
+      "Bash(awk '/^  entity SDSOURCEPRODUCTION \\\\{/,/^  \\\\};?$/' srv/external/IBPMasterDataAPI.cds)",
+      "Bash(npm test *)",
+      "Bash(node -e ' *)",
+      "Bash(git log *)",
+      "Bash(awk '/entity BP8LOCATIONFROM \\\\{/{f=1} f&&/LOCATIONTYPE|LOCFR|LOCID/{print} f&&/^  }/{exit}' srv/external/IBPMasterDataAPI.cds)",
+      "Bash(python3 -)",
+      "Bash(node -e \"const cds=require\\('@sap/cds'\\);cds.load\\('srv/explain-service.cds'\\).then\\(m=>console.log\\(Object.keys\\(m.definitions\\).filter\\(n=>n.startsWith\\('ExplainService.'\\)&&m.definitions[n].kind==='entity'\\).join\\(' '\\)\\)\\)\")",
+      "Bash(git rm *)",
+      "Bash(rm -rf db/data db/sample-data)",
+      "Bash(timeout 120 npm test)",
+      "Bash(timeout 300 npm run test:ibp)",
+      "Bash(P=__TRACKED_VAR__ timeout 120 node /tmp/claude-2048/-home-user-projects-HX-IBP-PoC-Package-btp-planning-explainer/1d1ce979-e594-4016-8583-1e16c84c8065/scratchpad/smoke.test.js)",
+      "Bash(sed -i 's/await srv.send\\('\\\\''ask'\\\\'', { scenario: '\\\\''T1'\\\\'', question: q }\\)/await srv.tx\\({ user: cds.User.privileged }, \\(tx\\) => tx.send\\('\\\\''ask'\\\\'', { scenario: '\\\\''T1'\\\\'', question: q }\\)\\)/; s/e.stack.split\\('\\\\''\\\\\\\\n'\\\\''\\).slice\\(0, 4\\)/e.stack.split\\('\\\\''\\\\\\\\n'\\\\''\\).slice\\(0, 3\\)/' /tmp/claude-2048/-home-user-projects-HX-IBP-PoC-Package-btp-planning-explainer/1d1ce979-e594-4016-8583-1e16c84c8065/scratchpad/smoke2.test.js)",
+      "Bash(P=__TRACKED_VAR__ timeout 120 node /tmp/claude-2048/-home-user-projects-HX-IBP-PoC-Package-btp-planning-explainer/1d1ce979-e594-4016-8583-1e16c84c8065/scratchpad/smoke2.test.js)",
+      "Bash(node -p \"require\\('./node_modules/@sap-ai-sdk/orchestration/package.json'\\).version\")",
+      "Bash(node -p \"require\\('@sap/cds/package.json'\\).version\")",
+      "Bash(timeout 60 npm run -s check:ai)",
+      "Bash(AI_DESTINATION=DOES_NOT_EXIST AI_DEPLOYMENT_ID=d123 AI_RESOURCE_GROUP=rg1 timeout 90 npm run -s check:ai)",
+      "Bash(git check-ignore *)",
+      "Bash(timeout 120 npm run -s check:ai)",
+      "Read(//home/user/**)",
+      "Bash(env)",
+      "Bash(timeout 30 cf target)",
+      "Bash(timeout 30 cf services)",
+      "Bash(timeout 60 cf services)",
+      "Bash(cds --version)"
     ]
   }
 }

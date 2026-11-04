@@ -9,20 +9,24 @@ build-parameters:
     - builder: custom
       commands:
         - npm ci
-        - npx cds build --production
+        - cds build --production   # global @sap/cds-dk (BAS / CI image); not a project dependency
+        # the planner UI is served by the CAP service from ./app (the approuter forwards /explainer/* to it)
+        - mkdir -p gen/srv/app
+        - cp -r app/explainer gen/srv/app/
 
 modules:
   # CAP service (Node.js)
   - name: hx-explainer-srv
     type: nodejs
     path: gen/srv
+    build-parameters:
+      ignore: ["node_modules/", ".env", "default-env.json", "*.sqlite"]  # dependencies are installed by Cloud Foundry; local files stay local
     parameters:
       buildpack: nodejs_buildpack
       memory: 512M
       disk-quota: 1024M
     properties:
-      AI_MODEL: gpt-4o                 # any chat model deployed in your Generative AI Hub
-      AI_RESOURCE_GROUP: default
+      AGENT_DESTINATION: AI_Agent_Harman   # BTP destination of the agent (POST /chat, body {"message": "<text>"})
       SHIFT_HOURS: 22.5
       AIR_FREIGHT_WEEKS: 1
     provides:
@@ -34,12 +38,13 @@ modules:
       - name: hx-explainer-uaa
       - name: hx-explainer-destination
       - name: hx-explainer-connectivity
-      - name: hx-explainer-aicore
 
-  # HDI deployer (HANA Cloud schema + seed data for the PoC)
+  # HDI deployer (HANA Cloud schema only, no seed data)
   - name: hx-explainer-db-deployer
     type: hdb
     path: gen/db
+    build-parameters:
+      ignore: ["node_modules/", ".env", "default-env.json", "*.sqlite"]  # dependencies are installed by Cloud Foundry; local files stay local
     parameters:
       buildpack: nodejs_buildpack
     requires:
@@ -49,6 +54,8 @@ modules:
   - name: hx-explainer-approuter
     type: approuter.nodejs
     path: app/router
+    build-parameters:
+      ignore: ["node_modules/", ".env", "default-env.json", "*.sqlite"]  # dependencies are installed by Cloud Foundry; local files stay local
     parameters:
       memory: 256M
       keep-existing-routes: true
@@ -60,6 +67,66 @@ modules:
           url: ~{srv-url}
           forwardAuthToken: true
       - name: hx-explainer-uaa
+
+  # Planner UI in the HTML5 Application Repository (app ID ibp.planexplainer, listed as "ibpplanexplainer"),
+  # for SAP Build Work Zone / the managed approuter. The standalone approuter above keeps working as well.
+  - name: ibpplanexplainer
+    type: html5
+    path: app/explainer
+    build-parameters:
+      builder: custom
+      commands:
+        - rm -rf dist
+        - mkdir -p dist
+        - zip -j dist/ibpplanexplainer.zip index.html manifest.json xs-app.json
+      build-result: dist
+      supported-platforms: []
+
+  - name: hx-explainer-app-content
+    type: com.sap.application.content
+    path: .
+    requires:
+      - name: hx-explainer-html5-repo-host
+        parameters:
+          content-target: true
+    build-parameters:
+      build-result: resources
+      requires:
+        - name: ibpplanexplainer
+          artifacts: [ibpplanexplainer.zip]
+          target-path: resources/
+
+  # destinations the managed approuter uses for this app (sap.cloud.service = ibp.planexplainer.service)
+  - name: hx-explainer-destination-content
+    type: com.sap.application.content
+    requires:
+      - name: hx-explainer-destination
+        parameters:
+          content-target: true
+      - name: hx-explainer-html5-repo-host
+        parameters:
+          service-key:
+            name: hx-explainer-html5-repo-host-key
+      - name: hx-explainer-uaa
+        parameters:
+          service-key:
+            name: hx-explainer-uaa-key
+    parameters:
+      content:
+        instance:
+          existing_destinations_policy: update
+          destinations:
+            - Name: ibp_planexplainer_html_repo_host
+              ServiceInstanceName: hx-explainer-html5-repo-host
+              ServiceKeyName: hx-explainer-html5-repo-host-key
+              sap.cloud.service: ibp.planexplainer.service
+            - Name: ibp_planexplainer_uaa
+              Authentication: OAuth2UserTokenExchange
+              ServiceInstanceName: hx-explainer-uaa
+              ServiceKeyName: hx-explainer-uaa-key
+              sap.cloud.service: ibp.planexplainer.service
+    build-parameters:
+      no-source: true
 
 resources:
   - name: hx-explainer-db
@@ -78,16 +145,31 @@ resources:
         tenant-mode: dedicated
   - name: hx-explainer-destination
     type: org.cloudfoundry.managed-service
+    requires:
+      - name: srv-api
     parameters:
       service: destination
       service-plan: lite
+      config:
+        HTML5Runtime_enabled: true
+        init_data:
+          instance:
+            existing_destinations_policy: update
+            destinations:
+              - Name: hx-explainer-srv-api      # target of the /odata route in app/explainer/xs-app.json
+                URL: ~{srv-api/srv-url}
+                Authentication: NoAuthentication
+                Type: HTTP
+                ProxyType: Internet
+                HTML5.ForwardAuthToken: true
+                HTML5.DynamicDestination: true
+  - name: hx-explainer-html5-repo-host       # HTML5 Application Repository (hosts ibpplanexplainer)
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-host
   - name: hx-explainer-connectivity          # only needed if IBP/S4 is reached via Cloud Connector
     type: org.cloudfoundry.managed-service
     parameters:
       service: connectivity
       service-plan: lite
-  - name: hx-explainer-aicore                # SAP AI Core (Generative AI Hub / orchestration)
-    type: org.cloudfoundry.managed-service
-    parameters:
-      service: aicore
-      service-plan: extended

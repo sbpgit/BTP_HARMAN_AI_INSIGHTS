@@ -30,9 +30,20 @@
   h1 { margin: 0; font-weight: 800; font-stretch: 75%; font-size: clamp(28px, 4vw, 44px); line-height: 1; letter-spacing: -0.01em; }
   header p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
 
+  .area { display: flex; flex-direction: column; gap: 4px; align-self: start; margin-left: auto; color: var(--muted); font-size: 13px; }
+  .area select { min-width: 180px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font-size: 15px; }
+
+  /* planning runs facet: every run of the planning area as a selectable chip */
+  .runs { padding: 14px clamp(16px, 4vw, 48px); border-bottom: 1px solid var(--line); }
+  .runs-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 8px; }
+  .runs-head { margin: 0; font-size: 13px; color: var(--muted); }
+  .runs-msg { font-size: 13px; color: var(--muted); }
+  .link { border: 0; background: none; padding: 2px 0; color: var(--mask); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .link:disabled { color: var(--muted); cursor: progress; }
   .scen { display: flex; flex-wrap: wrap; gap: 6px; }
-  .scen button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
-  .scen button[aria-pressed="true"] { background: var(--mask); color: #fff; border-color: var(--mask); }
+  .scen button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+  .scen button.notloaded { border-style: dashed; color: var(--muted); }
+  .scen button[aria-pressed="true"] { background: var(--mask); color: #fff; border-color: var(--mask); border-style: solid; }
 
   .kpis { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px clamp(16px, 4vw, 48px); border-bottom: 1px solid var(--line); }
   .kpi b { font-weight: 700; font-size: 20px; margin-right: 6px; }
@@ -51,6 +62,12 @@
   .answer { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px 24px; }
   .answer h2 { margin: 0 0 12px; font-size: 21px; line-height: 1.3; font-weight: 700; max-width: 62ch; }
   .narr { white-space: pre-wrap; max-width: 75ch; }
+  .narr .h { display: block; font-size: 1.05em; margin-top: 4px; }
+  .narr .mdt { overflow-x: auto; margin: 4px 0; white-space: normal; }
+  .narr table { border-collapse: collapse; font-size: 14px; min-width: 60%; }
+  .narr th, .narr td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
+  .narr th { font-weight: 700; color: var(--muted); font-size: 13px; }
+  .narr .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .src { color: var(--muted); font-size: 13px; margin-top: 12px; }
   .causes { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
   .causes li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -58,11 +75,13 @@
   .tag.MATERIAL { background: #F6E9DF; color: var(--copper); }
   .tag.CAPACITY, .tag.BACKLOG { background: #F5EED9; color: var(--late); }
   .tag.LEAD_TIME { background: #E8ECF3; color: #34507A; }
+  .tag.PAST_DUE { background: #F6E3DF; color: var(--short); }
   .causes .obj { font-weight: 700; }
   .causes .imp { color: var(--muted); font-size: 14px; }
   .opts { margin: 16px 0 0; padding-left: 18px; }
   .opts li { margin: 6px 0; }
 
+  h3 .count { color: var(--muted); font-weight: 400; font-size: 14px; }
   aside h3, .trace h3 { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
   .orders { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); max-height: 70vh; overflow: auto; }
   .orders button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; }
@@ -70,8 +89,12 @@
   .orders .st { font-weight: 700; font-size: 13px; }
   .st.LATE { color: var(--late); } .st.SHORT { color: var(--short); }
   .orders small { color: var(--muted); grid-column: 1 / -1; }
+  .orders .was { color: var(--ink); }
   .filter { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
   .filter select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
+  .filter input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); }
+  .orders .more button { display: block; text-align: center; color: var(--mask); font-weight: 600; border-bottom: 0; }
+  .orders .more button:disabled { color: var(--muted); cursor: progress; }
 
   /* Pegging trace: copper traces from order down to chip-level supply */
   .trace { margin-top: 22px; }
@@ -85,9 +108,34 @@
   .node .lvl { color: var(--copper); font-weight: 700; font-size: 13px; }
   .node .el { color: var(--muted); font-size: 13px; }
   .node.changed { border-color: var(--short); box-shadow: inset 3px 0 0 var(--short); }
+  .node.late { border-color: var(--late); box-shadow: inset 3px 0 0 var(--late); }
+  .node.nocover { border-color: var(--short); box-shadow: inset 3px 0 0 var(--short); }
+  .node .warn { font-size: 13px; font-weight: 700; color: var(--late); }
+  .node.nocover .warn { color: var(--short); }
+  .trace .note { color: var(--muted); font-size: 13px; margin: -4px 0 10px; }
+  .node.is-cause { border-width: 2px; }
+  .node .cause { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--short); color: #fff; }
+  .tree .fold summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+  .tree .fold summary:hover { color: var(--mask); }
+  .tree .fold > details > ul { margin-left: 0; padding-left: 0; border-left: 0; }
   .empty { color: var(--muted); padding: 16px; }
   .busy { opacity: .55; transition: opacity .2s; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* in-progress line for explanation requests (analysis + agent) */
+  .ai-busy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+    background: rgba(22, 35, 31, .28); cursor: progress; }
+  .ai-busy[hidden] { display: none; }
+  .ai-busy-card { display: flex; align-items: center; gap: 14px; max-width: 520px; width: 100%; padding: 18px 20px;
+    background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--mask); border-radius: var(--r-lg);
+    box-shadow: 0 12px 32px rgba(22, 35, 31, .18); cursor: default; }
+  .ai-busy-card > div { flex: 1; min-width: 0; }
+  .ai-busy .what { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .ai-busy .secs { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .ai-busy .cancel { flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); cursor: pointer; }
+  .ai-busy .cancel:hover { border-color: var(--mask); color: var(--mask); }
+  .spinner { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #CFE0D8; border-top-color: var(--mask); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ask button:disabled { opacity: .6; cursor: progress; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spinner { animation: none; border-color: var(--mask); } }
 </style>
 </head>
 <body>
@@ -96,8 +144,17 @@
     <h1>Why the plan looks like this</h1>
     <p>Pick a planning run, ask about an order, component or line, and trace each confirmation down to the chip that limits it.</p>
   </div>
-  <div class="scen" role="group" aria-label="Planning run" id="scen"></div>
+  <div class="area"><label for="pa">Planning area</label>
+    <select id="pa" disabled><option value="">Loading…</option></select></div>
 </header>
+<nav class="runs" aria-labelledby="runsHead">
+  <div class="runs-bar">
+    <p class="runs-head" id="runsHead">Planning runs</p>
+    <button type="button" class="link" id="syncBtn" hidden></button>
+    <span class="runs-msg" id="syncMsg" aria-live="polite"></span>
+  </div>
+  <div class="scen" role="group" aria-labelledby="runsHead" id="scen"><span class="empty">Loading planning runs…</span></div>
+</nav>
 <section class="kpis" id="kpis" aria-live="polite"></section>
 
 <main>
@@ -111,26 +168,71 @@
     <article class="answer" id="answer" aria-live="polite"><p class="empty">Choose a run to see why it differs from the baseline.</p></article>
     <section class="trace" id="trace" hidden>
       <h3>Pegging trace</h3>
+      <p class="note" id="traceNote"></p>
       <ul class="tree" id="tree"></ul>
     </section>
   </section>
 
   <aside>
-    <h3>Orders not on time</h3>
+    <h3>Orders not on time <span class="count" id="ordersCount" aria-live="polite"></span></h3>
     <div class="filter"><label for="cust">Customer</label>
       <select id="cust"><option value="">All</option></select></div>
+    <div class="filter"><label for="orderSearch">Search</label>
+      <input id="orderSearch" type="search" placeholder="Order, product or customer" autocomplete="off"></div>
     <ul class="orders" id="orders"></ul>
   </aside>
 </main>
 
+<!-- while the AI narrative loads, the page is blocked (inert) behind this overlay; Cancel stops waiting -->
+<div class="ai-busy" id="thinking" hidden>
+  <div class="ai-busy-card" role="status" aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span>
+    <div>
+      <p class="what" id="thinkingWhat"></p>
+      <p class="secs" id="thinkingSecs">0 s</p>
+    </div>
+    <button type="button" class="cancel" id="thinkingCancel">Cancel</button>
+  </div>
+</div>
+
 <script>
-const API = '/odata/v4/explain';
-const state = { scenario: 'S1_SOC_ALLOC', baseKpi: null, order: null, changed: new Set() };
+// served at /explainer/ (cds watch, standalone approuter): absolute path; from the HTML5 repository (managed
+// approuter / Work Zone, path /<app>-<version>/index.html): relative, so the app's xs-app.json /odata route applies
+const API = location.pathname.startsWith('/explainer/') ? '/odata/v4/explain' : 'odata/v4/explain';
+// selected: chip key 'local:<run ID>' (data loaded in the app); 'ver:<version ID>' chips load a version from IBP
+const state = { scenario: 'S1_SOC_ALLOC', selected: null, baseKpi: null, order: null, changed: new Set(), local: [], ibp: [], ibpError: null, noOrders: new Set(), versions: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// agent answers use light Markdown: escape first, then only headings and bold become markup
+// agent answers use Markdown: escape first, then only headings, bold and pipe tables become markup
+const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+const cells = (l) => l.trim().slice(1, -1).split('|').map((c) => c.trim());
+const numeric = (c) => /^[-+]?[\d,.]+\s*(%|PC|[A-Z]{1,3})?$/.test(c.replace(/\*\*/g, ''));
+function mdTable(rows) {
+  const body = rows.filter((r) => !/^\s*\|[\s:|-]+\|\s*$/.test(r)); // drop the |---|---:| separator row
+  const [head, ...rest] = body.map(cells);
+  const td = (c, tag) => `<${tag}${numeric(c) ? ' class="num"' : ''}>${c}</${tag}>`;
+  return `<div class="mdt"><table><thead><tr>${head.map((c) => td(c, 'th')).join('')}</tr></thead>` +
+    `<tbody>${rest.map((r) => `<tr>${r.map((c) => td(c, 'td')).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function md(s) {
+  const lines = esc(s).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!isRow(lines[i])) { out.push(lines[i]); continue; }
+    const rows = [];
+    while (i < lines.length && isRow(lines[i])) rows.push(lines[i++]);
+    i--;
+    out.push(mdTable(rows));
+  }
+  return out.join('\n')
+    .replace(/^#{1,6}\s*(.+)$/gm, '<strong class="h">$1</strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
 const fmt = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
 const money = (x) => (Math.abs(x) >= 1e6 ? `$${(x / 1e6).toFixed(1)}M` : `$${fmt(x)}`);
 const q = (s) => encodeURIComponent(s);
+const when = (ts) => new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 async function get(path) {
   const r = await fetch(API + path, { headers: { Accept: 'application/json' } });
@@ -138,103 +240,488 @@ async function get(path) {
   if (!r.ok) throw new Error(d.error?.message || r.statusText);
   return d;
 }
+// The approuter (standalone or managed / HTML5 apps) protects POST with a CSRF token (xs-app.json csrfProtection):
+// fetch one with a GET, send it on every POST, and fetch a new one once if the approuter rejects it (expired session).
+let csrfToken = null;
+async function csrf(renew) {
+  if (csrfToken && !renew) return csrfToken;
+  const r = await fetch(API + '/', { headers: { 'X-CSRF-Token': 'Fetch', Accept: 'application/json' }, credentials: 'same-origin' });
+  csrfToken = r.headers.get('X-CSRF-Token'); // null without an approuter (cds watch): then none is needed
+  return csrfToken;
+}
 async function post(path, body) {
-  const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error?.message || r.statusText);
+  const send = async (token) => fetch(API + path, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-CSRF-Token': token } : {}) },
+    body: JSON.stringify(body),
+  });
+  let r = await send(await csrf());
+  if (r.status === 403 && (r.headers.get('X-CSRF-Token') || '').toLowerCase() === 'required') r = await send(await csrf(true));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(r.status === 403
+      ? `Not authorized (403${d.error?.message ? `: ${d.error.message}` : ''}). Loading from IBP needs the role collection HX_IBP_Explainer_Admin, other actions HX_IBP_Explainer_Planner.`
+      : d.error?.message || r.statusText);
+  }
   return d;
 }
 
 async function init() {
-  const [sc, base] = await Promise.all([get('/Scenarios'), get(`/ScenarioKPIs('BASE')`)]);
-  state.baseKpi = base;
-  $('scen').innerHTML = sc.value.map((s) =>
-    `<button type="button" data-id="${esc(s.ID)}" title="${esc(s.description)}">${esc(s.name)}</button>`).join('');
-  $('scen').onclick = (e) => { const b = e.target.closest('button'); if (b) selectScenario(b.dataset.id); };
-  const cust = await get('/Customers?$orderby=priority');
-  $('cust').innerHTML += cust.value.map((c) => `<option value="${esc(c.ID)}">${esc(c.ID)} (priority ${c.priority})</option>`).join('');
-  $('cust').onchange = loadOrders;
+  $('scen').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const [kind, id] = [b.dataset.key.slice(0, b.dataset.key.indexOf(':')), b.dataset.key.slice(b.dataset.key.indexOf(':') + 1)];
+    if (kind === 'local') selectScenario(id); else if (kind === 'ver') syncOrders(id);
+  };
+  $('pa').onchange = changeArea;
+  $('syncBtn').onclick = syncOrders;
+  $('cust').onchange = () => loadOrders();
+  let searchTimer;
+  $('orderSearch').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadOrders(), 300); };
   $('askForm').onsubmit = (e) => { e.preventDefault(); ask($('q').value); };
-  selectScenario(state.scenario);
+  const cancelBusy = () => ($('thinking').dataset.kind === 'sync' ? cancelSync() : cancelByUser());
+  $('thinkingCancel').onclick = cancelBusy;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('thinking').hidden) cancelBusy(); });
+  const sc = await get('/Scenarios');
+  state.local = sc.value;
+  state.baseKpi = await get(`/ScenarioKPIs('BASE')`).catch(() => null);
+  renderRuns();
+  $('answer').innerHTML = '<p class="empty">Loading the Base Version…</p>';
+}
+
+/** IBP scenarios of all planning areas, loaded once: their planning areas fill the planning area picker */
+async function loadIbp() {
+  try {
+    const [cfg, sc] = await Promise.all([get('/ibpSettings()'), get('/ibpScenarios()')]);
+    state.ibp = sc.value;
+    // the configured area is always offered, even without IBP scenarios (e.g. OBP7F: orders, no scenarios)
+    const areas = [...new Set([...state.ibp.map((s) => s.planningArea), cfg.planningArea].filter(Boolean))].sort();
+    const def = cfg.planningArea || '';
+    $('pa').innerHTML = `<option value="">All planning areas</option>` +
+      areas.map((a) => `<option value="${esc(a)}"${a === def ? ' selected' : ''}>${esc(a)}</option>`).join('');
+    $('pa').disabled = false;
+  } catch (e) {
+    state.ibpError = e.message;
+    $('pa').innerHTML = '<option value="">IBP unavailable</option>';
+  }
+  renderRuns();
+}
+
+
+function renderRuns() {
+  const area = $('pa').value;
+  // IBP scenarios are not shown: IBP's order APIs return no order data for scenario simulations
+  const chips = [
+    ...state.local.filter((l) => !area || l.planning_area === area).map((l) => ({
+      key: `local:${l.ID}`, loaded: true,
+      // runs from IBP: version name, the planning run job that produced the data and when, e.g. "Base Version · #OBP008 · 2 Nov, 17:29"
+      label: [l.name, l.run_job, l.run_finished_at && when(l.run_finished_at)].filter(Boolean).join(' · '),
+      title: l.description,
+    })),
+    // versions in IBP with sales orders that are not loaded yet: click loads them
+    ...(state.versions[area] || []).filter((v) => !versionRun(area, v.versionId)).map((v) => ({
+      key: `ver:${v.versionId}`, loaded: false,
+      label: [v.versionName || v.versionId, v.run].filter(Boolean).join(' · '),
+      title: `${v.versionId}: ${fmt(v.salesOrders)} sales order items in IBP, not loaded yet. Click to load.`,
+    })),
+  ];
+  $('runsHead').textContent = `Planning runs (${chips.length})${area ? ` in ${area}` : ''}`;
+  $('syncBtn').hidden = !area;
+  syncLabel();
+  $('scen').innerHTML = chips.map((c) =>
+    `<button type="button" data-key="${esc(c.key)}" class="${c.loaded ? '' : 'notloaded'}" title="${esc(c.title)}"
+      aria-pressed="${c.key === state.selected}">${esc(c.label)}</button>`).join('') +
+    (state.ibpError ? `<span class="empty">IBP unavailable: ${esc(state.ibpError)}</span>` : '') +
+    (!chips.length && !state.ibpError ? '<span class="empty">No planning runs in this planning area.</span>' : '');
+}
+
+/** the IBP button reloads the selected version, otherwise loads / reloads the Base Version */
+function syncLabel() {
+  const area = $('pa').value;
+  const sel = selectedVersionRun();
+  $('syncBtn').textContent = sel ? `Reload ${sel.name} from IBP`
+    : `${versionRun(area, '__BASELINE') ? 'Reload' : 'Load'} ${area} Base Version from IBP`;
+}
+
+function markSelected(key) {
+  state.selected = key;
+  syncLabel();
+  $('scen').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.key === key));
+}
+
+/** Pull the planning area's sales orders from IBP as a run, then show it */
+/** another planning area: its runs only; a selection from the previous area is dropped */
+/** the loaded run of a planning area's version (the Base Version run may predate version_id) */
+const versionRun = (area, versionId) => state.local.find((l) => l.planning_area === area &&
+  (l.version_id === versionId || (!l.version_id && versionId === '__BASELINE' && l.ID === `${area}_BASELINE`)));
+/** the selected run, when it is a version loaded from IBP for the current planning area */
+const selectedVersionRun = () => {
+  const l = state.selected?.startsWith('local:') && state.local.find((x) => `local:${x.ID}` === state.selected);
+  return l && l.planning_area === $('pa').value && (l.version_id || l.ID === `${l.planning_area}_BASELINE`) ? l : null;
+};
+
+/** versions with sales orders in IBP for the planning area (once per area) */
+async function loadVersions(area) {
+  if (!area || state.versions[area]) return;
+  state.versions[area] = [];
+  try {
+    state.versions[area] = (await get(`/ibpVersions(planningArea='${q(area)}')`)).value;
+  } catch { /* the version list is optional; the Base Version still loads */ }
+  if ($('pa').value === area) renderRuns();
+}
+
+function changeArea() {
+  $('syncMsg').textContent = '';
+  loadVersions($('pa').value);
+  renderRuns();
+  if (state.selected && !$('scen').querySelector(`button[data-key="${CSS.escape(state.selected)}"]`)) clearSelection();
+  autoLoad();
+}
+
+/** the app's database starts empty (in-memory locally): load an area's baseline from IBP the first time it is shown */
+/**
+ * Show the planning area's Base Version: select it when it is already loaded (e.g. kept on BTP, or loaded from
+ * another browser), otherwise load it from IBP (the load selects it). A run the user picked in this area is kept.
+ */
+function autoLoad() {
+  const area = $('pa').value;
+  if (!area) return;
+  const current = state.selected?.startsWith('local:') && state.local.find((l) => `local:${l.ID}` === state.selected);
+  if (current && current.planning_area === area) return;
+  const base = versionRun(area, '__BASELINE');
+  if (base) return selectScenario(base.ID);
+  if (state.noOrders.has(area) || $('syncBtn').disabled) {
+    $('answer').innerHTML = '<p class="empty">No order-based planning data in this planning area.</p>';
+    return;
+  }
+  syncOrders('__BASELINE');
+}
+
+function clearSelection() {
+  cancelExplain();
+  state.selected = null;
+  state.scenario = null;
+  $('kpis').innerHTML = '';
+  $('hints').innerHTML = '';
+  $('trace').hidden = true;
+  state.order = null; // a trace still loading for another order is dropped
+  $('orders').innerHTML = '';
+  $('ordersCount').textContent = '';
+  $('answer').innerHTML = '<p class="empty">Choose a planning run above.</p>';
+}
+
+let syncSeq = 0;
+/** Cancel during a load: stop blocking the page; the load continues on the server and its run appears when done */
+function cancelSync() {
+  syncSeq++;
+  hideThinking();
+  $('syncMsg').textContent = 'Stopped waiting. The load continues in the background; the run appears when it is finished.';
+}
+
+async function syncOrders(versionId) {
+  const area = $('pa').value;
+  // button: reload the selected version, otherwise the Base Version
+  if (typeof versionId !== 'string') versionId = selectedVersionRun()?.version_id || '__BASELINE';
+  const label = (state.versions[area] || []).find((v) => v.versionId === versionId)?.versionName || versionId.replace(/^__BASELINE$/, 'Base Version');
+  const seq = ++syncSeq;
+  $('syncBtn').disabled = true; // stays disabled until the server has finished, also after Cancel
+  $('syncMsg').textContent = `Loading ${area} ${label} from IBP…`;
+  showThinking(`Loading ${area} ${label} from IBP`, 'sales orders, supply and stock; rebuilding lateness and pegging…', 'sync');
+  try {
+    const r = await post('/syncOrdersFromIBP', { planningArea: area, versionId });
+    if (seq !== syncSeq) { // cancelled meanwhile: show the new run, do not switch to it
+      state.local = (await get('/Scenarios')).value;
+      renderRuns();
+      $('syncMsg').textContent = r.orders ? `${label}: ${fmt(r.orders)} sales order items loaded in the background.` : $('syncMsg').textContent;
+      return;
+    }
+    if (!r.orders) {
+      if (versionId === '__BASELINE') state.noOrders.add(area); // not asked again automatically; the button still works
+      $('syncMsg').textContent = r.excluded
+        ? `${area} ${label}: all ${fmt(r.excluded)} sales order items were requested before ${r.cutoff} and are left out.`
+        : `No order-based planning sales orders found in ${area} ${label}.`;
+      return;
+    }
+    state.local = (await get('/Scenarios')).value;
+    renderRuns();
+    $('syncMsg').textContent = `${label}: ${fmt(r.orders)} sales order items loaded; lateness from ${r.confirmationSource}.` +
+      (r.excluded ? ` ${fmt(r.excluded)} requested before ${r.cutoff} left out.` : '');
+    hideThinking();
+    selectScenario(r.scenario); // the AI summary takes over the overlay
+  } catch (e) {
+    if (seq === syncSeq) $('syncMsg').textContent = `Could not load from IBP: ${e.message}`;
+  } finally {
+    if (seq === syncSeq && $('thinking').dataset.kind === 'sync') hideThinking();
+    $('syncBtn').disabled = false;
+  }
 }
 
 async function selectScenario(id) {
   state.scenario = id;
-  [...$('scen').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id));
+  markSelected(`local:${id}`);
+  const baseline = state.local.find((s) => s.ID === id)?.baseline || 'BASE';
   const [k, ch] = await Promise.all([get(`/ScenarioKPIs('${q(id)}')`), get(`/ScenarioChanges?$filter=scenario eq '${q(id)}'&$select=object_id`)]);
   state.changed = new Set(ch.value.map((c) => c.object_id));
-  const b = state.baseKpi;
-  const d = (k.on_time_fill_rate_pct - b.on_time_fill_rate_pct).toFixed(1);
+  state.runOrders = k.orders;
+  const baseRun = state.local.find((s) => s.ID === baseline);
+  const b = baseline === 'BASE' ? state.baseKpi : baseline !== id ? await get(`/ScenarioKPIs('${q(baseline)}')`).catch(() => null) : null;
+  const d = b && id !== baseline ? (k.on_time_fill_rate_pct - b.on_time_fill_rate_pct).toFixed(1) : null;
   $('kpis').innerHTML = `
     <div class="kpi"><b>${Number(k.on_time_fill_rate_pct).toFixed(1)}%</b><span>on-time fill rate</span>
-      ${id !== 'BASE' ? ` <span class="delta ${d < 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d} pts vs baseline</span>` : ''}</div>
+      ${d !== null ? ` <span class="delta ${d < 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d} pts vs ${esc(baseRun?.name || 'baseline')}</span>` : ''}</div>
     <div class="kpi"><b>${money(k.revenue_at_risk_usd)}</b><span>revenue late or unconfirmed</span></div>
     <div class="kpi"><b>${fmt(k.late_qty)}</b><span>units late</span></div>
     <div class="kpi"><b>${fmt(k.unconfirmed_qty)}</b><span>units unconfirmed</span></div>`;
-  $('hints').innerHTML = ['Why is this run different from baseline?', 'Why is RES_MX01_FA1 overloaded?', 'Why is SOC-A78 short?']
+  $('hints').innerHTML = (baseline === 'BASE'
+    ? ['Why is this run different from baseline?', 'Why is RES_MX01_FA1 overloaded?', 'Why is SOC-A78 short?']
+    : ['Summarise this planning run', 'Which orders are not confirmed on time?'])
     .map((h) => `<button type="button">${esc(h)}</button>`).join('');
   $('hints').onclick = (e) => { if (e.target.tagName === 'BUTTON') { $('q').value = e.target.textContent; ask(e.target.textContent); } };
   $('trace').hidden = true;
-  loadOrders();
-  explain(`/explainRun(scenario='${q(id)}',baseline='BASE',narrate=true)`);
+  state.order = null; // a trace still loading for another order is dropped
+  $('orderSearch').value = '';
+  loadCustomers(id).then(() => loadOrders());
+  explain(`/explainRun(scenario='${q(id)}',baseline='${q(baseline)}',narrate=true)`, null, `Explaining planning run ${state.local.find((s) => s.ID === id)?.name || id}`);
 }
 
-async function loadOrders() {
+/** customers of the selected run, for the filter (IBP orders have no priority) */
+async function loadCustomers(id) {
+  const keep = $('cust').value;
+  const f = `scenario eq '${id}' and status ne 'ON_TIME'`;
+  const d = await get(`/Orders?$apply=filter(${q(f)})/groupby((customer,priority))&$orderby=priority,customer`);
+  if (state.scenario !== id) return; // another run was selected meanwhile
+  $('cust').innerHTML = '<option value="">All</option>' + d.value.map((c) =>
+    `<option value="${esc(c.customer)}">${esc(c.customer)}${c.priority != null ? ` (priority ${c.priority})` : ''}</option>`).join('');
+  $('cust').value = d.value.some((c) => c.customer === keep) ? keep : '';
+}
+
+const PAGE = 100;
+let ordersSeq = 0;
+/**
+ * Orders not on time of the selected run, PAGE at a time ("Show more" appends the next page).
+ * Customer filter and search (order number, product, customer) are applied by the service, so the count covers all matches.
+ */
+async function loadOrders({ more = false } = {}) {
+  if (!state.selected?.startsWith('local:')) return; // no loaded run selected
+  const seq = more ? ordersSeq : ++ordersSeq;
   const c = $('cust').value;
-  const f = `scenario eq '${state.scenario}' and status ne 'ON_TIME'` + (c ? ` and customer eq '${c}'` : '');
-  const d = await get(`/Orders?$filter=${q(f)}&$orderby=revenue_at_risk_usd desc&$top=60`);
-  $('orders').innerHTML = d.value.length ? d.value.map((o) => `
+  const term = $('orderSearch').value.trim().toLowerCase().replace(/'/g, "''");
+  const f = `scenario eq '${state.scenario}' and status ne 'ON_TIME'` + (c ? ` and customer eq '${c}'` : '') +
+    (term ? ` and (contains(order_id,'${term}') or contains(tolower(product),'${term}') or contains(tolower(customer),'${term}'))` : '');
+  const skip = more ? $('orders').querySelectorAll('button[data-id]').length : 0;
+  const d = await get(`/Orders?$filter=${q(f)}&$orderby=revenue_at_risk_usd desc,unconfirmed desc,order_id&$top=${PAGE}&$skip=${skip}&$count=true`);
+  if (seq !== ordersSeq) return; // filter or run changed meanwhile
+  const n = d['@odata.count'] ?? skip + d.value.length;
+  const shown = skip + d.value.length;
+  $('ordersCount').textContent = `(${fmt(n)}${term ? ' matching' : !c && state.runOrders ? ` of ${fmt(state.runOrders)}` : ''})` +
+    (shown < n ? `, ${fmt(shown)} shown` : '');
+  const rows = d.value.map((o) => `
     <li><button type="button" data-id="${esc(o.order_id)}">
       <span><b>${esc(o.order_id.replace(/^0+/, ''))}</b> ${esc(o.customer)}, ${esc(o.product)}</span>
       <span class="st ${esc(o.status)}">${o.status === 'LATE' ? `+${o.max_delay_weeks} wk` : 'short'}</span>
-      <small>Week ${o.req_week}, ${fmt(o.order_qty)} units, ${money(o.revenue_at_risk_usd)} at risk. Limited by ${esc(o.primary_constraint_object || 'n/a')}</small>
-    </button></li>`).join('') : '<li class="empty">Every order in this run is confirmed on time.</li>';
-  $('orders').onclick = (e) => { const b = e.target.closest('button'); if (b) openOrder(b.dataset.id, b); };
+      <small>${o.req_date ? `Requested ${esc(o.req_date)}` : `Week ${o.req_week}`}, ${fmt(o.order_qty)} ${esc(o.uom || 'units')}: ${fmt(o.confirmed_on_time)} on time, ${fmt(o.confirmed_late)} late, ${fmt(o.unconfirmed)} unconfirmed.${Number(o.revenue_at_risk_usd) ? ` ${money(o.revenue_at_risk_usd)} at risk.` : ''}${o.primary_constraint_object ? ` Limited by ${esc(o.primary_constraint_object)}.` : ''}${wasInBaseline(o)}</small>
+    </button></li>`).join('');
+  const moreBtn = shown < n ? `<li class="more"><button type="button" data-more>Show ${fmt(Math.min(PAGE, n - shown))} more</button></li>` : '';
+  if (more) {
+    $('orders').querySelector('.more')?.remove();
+    $('orders').insertAdjacentHTML('beforeend', rows + moreBtn);
+  } else {
+    $('orders').innerHTML = rows ? rows + moreBtn
+      : `<li class="empty">${term || c ? 'No late orders match.' : 'Every order in this run is confirmed on time.'}</li>`;
+  }
+  $('orders').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-more')) { b.disabled = true; b.textContent = 'Loading…'; loadOrders({ more: true }); } else openOrder(b.dataset.id, b);
+  };
+}
+
+/** how the order looked in the run's baseline (e.g. the Base Version for another version); empty if not compared */
+function wasInBaseline(o) {
+  if (!o.base_scenario) return '';
+  const base = state.local.find((x) => x.ID === o.base_scenario);
+  const was = o.base_status === 'ON_TIME' ? 'on time'
+    : o.base_status === 'LATE' ? `late (+${o.base_max_delay_weeks} wk)` : `short (${fmt(o.base_unconfirmed)} ${esc(o.uom || 'units')} unconfirmed)`;
+  return ` <span class="was">In ${esc(base?.name || 'baseline')}: ${esc(was)}.</span>`;
 }
 
 async function openOrder(id, btn) {
   [...$('orders').querySelectorAll('button')].forEach((x) => x.removeAttribute('aria-current'));
   btn?.setAttribute('aria-current', 'true');
-  await explain(`/explainOrder(scenario='${q(state.scenario)}',orderId='${q(id)}',narrate=true)`);
-  const t = await get(`/peggingTree(scenario='${q(state.scenario)}',orderId='${q(id)}')`);
-  renderTree(JSON.parse(t.value));
+  state.order = id;
+  $('trace').hidden = true;
+  // the trace comes straight from the data: show it while the agent is still writing the explanation
+  const tree = get(`/peggingTree(scenario='${q(state.scenario)}',orderId='${q(id)}')`).then((t) => {
+    if (state.order !== id) return; // another order was clicked meanwhile
+    const roots = JSON.parse(t.value);
+    if (roots.length) renderTree(roots);
+  }).catch(() => {});
+  await Promise.all([
+    explain(`/explainOrder(scenario='${q(state.scenario)}',orderId='${q(id)}',narrate=true)`, null, `Explaining order ${id.replace(/^0+/, '')}`),
+    tree,
+  ]);
 }
 
 async function ask(question) {
   if (!question.trim()) return;
-  await explain(null, () => post('/ask', { scenario: state.scenario, question }));
+  const btn = $('askForm').querySelector('button');
+  btn.disabled = true;
+  try {
+    await explain(null, () => post('/ask', { scenario: state.scenario, question }),
+      `Answering “${question.length > 60 ? question.slice(0, 57) + '…' : question}”`);
+  } finally { btn.disabled = false; }
 }
 
-async function explain(path, call) {
+let explainSeq = 0;
+let thinkingTimer = null;
+/** status line while an explanation (analysis + agent) is in progress; label says what is being explained */
+let focusBeforeBusy = null;
+/** page behind the overlay: no clicks, typing or keyboard focus while the AI narrative loads */
+const pageParts = () => [...document.body.children].filter((el) => el.id !== 'thinking' && el.tagName !== 'SCRIPT');
+function showThinking(label, what = 'analysing planning data and asking the AI agent…', kind = 'ai') {
+  const started = Date.now();
+  $('thinking').dataset.kind = kind;
+  clearInterval(thinkingTimer);
+  $('thinkingWhat').textContent = `${label}: ${what}`;
+  $('thinkingSecs').textContent = '0 s';
+  if ($('thinking').hidden && document.activeElement !== $('thinkingCancel')) focusBeforeBusy = document.activeElement;
+  pageParts().forEach((el) => { el.inert = true; el.setAttribute('aria-hidden', 'true'); });
+  $('thinking').hidden = false;
+  $('thinkingCancel').focus();
+  thinkingTimer = setInterval(() => { $('thinkingSecs').textContent = `${Math.round((Date.now() - started) / 1000)} s`; }, 1000);
+}
+function hideThinking() {
+  clearInterval(thinkingTimer);
+  if ($('thinking').hidden) return;
+  $('thinkingCancel').blur(); // focus must not stay on the hidden overlay
+  $('thinking').hidden = true;
+  pageParts().forEach((el) => { el.inert = false; el.removeAttribute('aria-hidden'); });
+  if (focusBeforeBusy?.isConnected) focusBeforeBusy.focus();
+  focusBeforeBusy = null;
+}
+/** a pending explanation no longer applies (other area / run): its answer is dropped when it arrives */
+function cancelExplain() {
+  explainSeq++;
+  hideThinking();
+  $('askForm').querySelector('button').disabled = false; // a cancelled question may be asked again right away
+  $('answer').classList.remove('busy');
+  $('answer').removeAttribute('aria-busy');
+}
+function cancelByUser() {
+  cancelExplain();
+  $('answer').innerHTML = '<p class="empty">Stopped waiting for the AI answer. Select the run or order again, or ask a question, to retry.</p>';
+}
+
+async function explain(path, call, label = 'Explaining') {
   const a = $('answer');
+  const seq = ++explainSeq; // only the latest request may render: agent answers arrive out of order
   a.classList.add('busy');
+  a.setAttribute('aria-busy', 'true');
+  showThinking(label);
   try {
     const d = call ? await call() : await get(path);
-    a.innerHTML = `
+    if (seq !== explainSeq) return;
+    // the agent's answer alone; without one, the app's own analysis (headline, template narrative, root causes)
+    a.innerHTML = String(d.generatedBy).startsWith('Agent')
+      ? `<div class="narr">${md(d.narrative)}</div>`
+      : `
       <h2>${esc(d.headline)}</h2>
-      <div class="narr">${esc(d.narrative)}</div>
+      <div class="narr">${md(d.narrative)}</div>
       ${d.rootCauses?.length ? `<ul class="causes">${d.rootCauses.map((r) => `
         <li><span class="tag ${esc(r.type)}">${esc(r.type.replace('_', ' ').toLowerCase())}</span>
           <div><span class="obj">${esc(r.object)}</span>${r.location ? ` at ${esc(r.location)}` : ''}${r.bomLevel ? `, BOM level ${r.bomLevel}` : ''}
           ${r.impactFgQty ? `<div class="imp">${fmt(r.impactFgQty)} finished units, ${money(r.impactUsd)}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
       <p class="src">Generated by ${esc(d.generatedBy)} from planning facts. Explanation ${esc(d.explanationId)}</p>`;
   } catch (e) {
+    if (seq !== explainSeq) return;
     a.innerHTML = `<h2>Could not explain this</h2><p>${esc(e.message)}. Check the order number, product or resource ID and try again.</p>`;
-  } finally { a.classList.remove('busy'); }
+  } finally {
+    if (seq === explainSeq) {
+      a.classList.remove('busy');
+      a.removeAttribute('aria-busy');
+      hideThinking();
+    }
+  }
 }
 
+const daysLate = (n) => Math.round((Date.parse(n.supply_date) - Date.parse(n.need_date)) / 864e5);
+// IBP document codes in plain words
+const DOC = {
+  STO_ITM: 'Stock transport order', STR_ITM: 'Stock transfer requisition', PO_ITM: 'Purchase order', PR_ITM: 'Purchase requisition',
+  SPO_ITM: 'Subcontracting order', SPR_ITM: 'Subcontracting requisition', INHPLANORD: 'Planned production order',
+};
+function supplyLabel(n) {
+  if (n.supply_type === 'NOT_COVERED') return 'No planned receipt';
+  if (n.supply_type === 'STOCK') return 'Stock on hand';
+  const [code, num] = String(n.supply_element || '').split(' ');
+  const name = DOC[code] ? `${DOC[code]} ${num.replace(/\/0+$/, '')}`
+    : `${n.supply_type.replace(/_/g, ' ').toLowerCase()} ${n.supply_element || ''}`; // test data: generic type + id
+  const route = n.supply_type === 'TRANSFER' && n.children?.[0] ? `, ${n.children[0].location} → ${n.location}`
+    : n.supplier ? `, from ${n.supplier}` : '';
+  return name + route;
+}
+
+/**
+ * Pegging trace of one order. IBP runs (with dates): the late path is open, on-time branches are folded,
+ * and "cause" marks where the delay starts. Test data (weeks only) is shown fully open.
+ */
 function renderTree(roots) {
-  const node = (n) => `
-    <li><span class="node ${state.changed.has(n.supply_element) ? 'changed' : ''}">
-      <span class="lvl">L${n.bom_level}</span><b>${esc(n.product)}</b>@${esc(n.location)}
-      <span>${fmt(n.pegged_qty)} units, week ${n.need_week}</span>
-      <span class="el">${esc(n.supply_type.replace(/_/g, ' ').toLowerCase())} ${esc(n.supply_element)}</span>
-    </span>${n.children?.length ? `<ul>${n.children.map(node).join('')}</ul>` : ''}</li>`;
-  $('tree').innerHTML = roots.map(node).join('');
+  const dated = roots.some((r) => r.need_date);
+  const all = [];
+  const prep = (n) => {
+    n.nocover = n.supply_type === 'NOT_COVERED';
+    n.late = n.nocover || Boolean(n.need_date && n.supply_date && n.supply_date > n.need_date);
+    n.children.forEach(prep);
+    // the late path: a chain of late steps from the order down; below an on-time step nothing delays the order
+    n.problem = n.late;
+    n.anyLate = n.late || n.children.some((c) => c.anyLate);
+    n.size = 1 + n.children.reduce((t, c) => t + c.size, 0);
+    all.push(n);
+  };
+  roots.forEach(prep);
+
+  const fold = (nodes) => {
+    if (!nodes.length) return '';
+    const steps = nodes.reduce((t, c) => t + c.size, 0);
+    const what = nodes.some((c) => c.anyLate) ? 'not delaying this order' : 'on time';
+    return `<li class="fold"><details><summary>${steps} step${steps === 1 ? '' : 's'} ${what}</summary><ul>${nodes.map(node).join('')}</ul></details></li>`;
+  };
+  const list = (nodes, top) => {
+    const shown = !dated ? nodes : nodes.filter((c) => c.problem);
+    // an order without any late step: show its first level, fold below
+    const open = top && dated && !shown.length ? nodes : shown;
+    return open.map(node).join('') + fold(nodes.filter((c) => !open.includes(c)));
+  };
+  function node(n) {
+    const below = !dated || n.late ? list(n.children) : fold(n.children); // below an on-time step: all folded
+    const when = n.need_date
+      ? `needed ${esc(n.need_date)}${n.supply_date ? `, arrives ${esc(n.supply_date)}` : ''}`
+      : `week ${n.need_week}`;
+    const cls = [state.changed.has(n.supply_element) && 'changed', n.late && !n.nocover && 'late', n.nocover && 'nocover', n.is_cause && 'is-cause'].filter(Boolean).join(' ');
+    return `
+    <li><span class="node ${cls}">
+      <span class="lvl" title="BOM level">L${n.bom_level}</span><b>${esc(n.product)}</b> at ${esc(n.location)}
+      <span>${fmt(n.pegged_qty)} ${esc(n.uom || 'units')}, ${when}</span>
+      <span class="el">${esc(supplyLabel(n))}</span>
+      ${n.late && !n.nocover ? `<span class="warn">${daysLate(n)} d late</span>` : ''}
+      ${n.is_cause ? '<span class="cause">cause</span>' : ''}
+    </span>${n.children.length ? `<ul>${below}</ul>` : ''}</li>`;
+  }
+
+  $('tree').innerHTML = list(roots, true);
+  const run = state.local.find((x) => x.ID === state.scenario);
+  $('traceNote').textContent = !dated ? ''
+    : `${all.filter((n) => n.late).length} of ${all.length} steps late. Late path shown, on-time steps folded; "cause" marks where the delay starts.` +
+      (run?.baseline ? " Reconstructed from IBP orders by date; may differ from IBP's own pegging where supply is scarce." : '');
   $('trace').hidden = false;
 }
 
-init().catch((e) => { $('answer').innerHTML = `<h2>Service not reachable</h2><p>${esc(e.message)}</p>`; });
+const ready = init().catch((e) => { $('answer').innerHTML = `<h2>Service not reachable</h2><p>${esc(e.message)}</p>`; });
+loadIbp().then(() => ready).then(() => {
+  if ($('pa').value) { loadVersions($('pa').value); return autoLoad(); }
+  if (state.local.some((s) => s.ID === state.scenario)) selectScenario(state.scenario);
+  else $('answer').innerHTML = '<p class="empty">Choose a planning run above.</p>';
+});
 </script>
 </body>
 </html>

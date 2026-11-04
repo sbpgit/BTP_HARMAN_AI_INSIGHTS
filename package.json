@@ -1,7 +1,7 @@
 {
   "name": "hx-ibp-planning-explainer",
   "version": "0.1.0",
-  "description": "Explainability for SAP IBP supply planning runs (pegging, shortages, capacity) on SAP BTP CAP + SAP AI Core",
+  "description": "Explainability for SAP IBP supply planning runs (pegging, shortages, capacity) on SAP BTP CAP + agent",
   "license": "UNLICENSED",
   "private": true,
   "engines": {
@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@cap-js/hana": "^3",
-    "@sap-ai-sdk/orchestration": "^2",
     "@sap-cloud-sdk/connectivity": "^4",
     "@sap-cloud-sdk/http-client": "^4.9.1",
     "@sap-cloud-sdk/resilience": "^4.9.1",
@@ -24,7 +23,9 @@
   "scripts": {
     "start": "cds-serve",
     "watch": "cds watch",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "check:ai": "node scripts/check-ai.js",
+    "debug:sync": "node scripts/debug-sync.js"
   },
   "cds": {
     "requires": {
@@ -48,12 +49,17 @@
         }
       },
       "ibp": {
-        "destination": "IBP",
-        "planningArea": "SAPIBP1",
+        "destination": "IBPExternal",
+        "planningArea": "OBP7F",
         "servicePath": "/sap/opu/odata/IBP/PLANNING_DATA_API_SRV",
+        "scenarioPath": "/sap/opu/odata4/ibp/api_scenario/srvd_a2x/ibp/api_scenario/0001",
+        "salesPath": "/sap/opu/odata4/ibp/api_sales/srvd_a2x/ibp/api_sales/0001",
+        "jobDestination": "IBPExternal_JOBS",
+        "planningRunTemplate": "/IBP/RM_CONFIRMATION_RUN_V2",
+        "orderCutoffDays": 90,
         "planStart": "2026-10-12",
         "mapping": {
-          "entitySet": "SAPIBP1",
+          "entitySet": "OBP7F",
           "product": "PRDID",
           "location": "LOCID",
           "resourceId": "RESID",
@@ -70,24 +76,6 @@
             "unconstrainedLoad": "UNCONSTRAINEDCAPACONSUMPTION"
           },
           "_note": "Key figure / attribute IDs are placeholders - align with your planning area (Configuration app) before go-live"
-        }
-      },
-      "IBPMasterDataAPI": {
-        "kind": "odata-v2",
-        "model": "srv/external/IBPMasterDataAPI",
-        "[development]": {
-          "credentials": {
-            "url": "https://my308633-api.scmibp1.ondemand.com/sap/opu/odata/IBP/MASTER_DATA_API_SRV",
-            "authentication": "BasicAuthentication",
-            "username": "BTPUSER",
-            "password": "Sbp@btpproductdevelopment01"
-          }
-        },
-        "[production]": {
-          "credentials": {
-            "destination": "IBPExternal",
-            "path": "/sap/opu/odata/IBP/MASTER_DATA_API_SRV"
-          }
         }
       }
     },

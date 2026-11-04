@@ -1,0 +1,8 @@
+{
+    "run": {
+        "scenario": "BASE",
+        "planningArea": "OBP7F",
+        "runType": "OBP_PRIORITY"
+    },
+    "payload": "{\"orders\":[{\"order_id\":\"0010000151\",\"item\":\"10\",\"customer\":\"OEM_C\",\"priority\":3,\"product\":\"ECU-100\",\"location\":\"PL_MX01\",\"req_week\":5,\"order_qty\":500,\"confirmed_on_time\":500,\"confirmed_late\":0,\"unconfirmed\":0,\"max_delay_weeks\":0,\"status\":\"ON_TIME\",\"revenue_at_risk_usd\":0}],\"kpis\":{\"orders\":1,\"order_qty\":500,\"on_time_qty\":500,\"late_qty\":0,\"unconfirmed_qty\":0,\"on_time_fill_rate_pct\":100,\"orders_on_time_pct\":100,\"revenue_at_risk_usd\":0}}"
+}

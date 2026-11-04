@@ -1,0 +1,25 @@
+{
+  "_version": "1.59.0",
+  "sap.app": {
+    "id": "ibp.planexplainer",
+    "type": "application",
+    "title": "Plan Explainer",
+    "description": "Why sales orders are late or short in SAP IBP order-based planning",
+    "applicationVersion": { "version": "0.1.0" },
+    "crossNavigation": {
+      "inbounds": {
+        "display": {
+          "semanticObject": "PlanExplainer",
+          "action": "display",
+          "title": "Plan Explainer",
+          "subTitle": "SAP IBP order-based planning",
+          "signature": { "parameters": {}, "additionalParameters": "allowed" }
+        }
+      }
+    }
+  },
+  "sap.cloud": {
+    "public": true,
+    "service": "ibp.planexplainer.service"
+  }
+}

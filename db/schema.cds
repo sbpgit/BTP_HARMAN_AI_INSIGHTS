@@ -3,82 +3,19 @@ namespace hx.ibp.explain;
 using { cuid, managed } from '@sap/cds/common';
 
 // ---------------------------------------------------------------------------
-// Master data (replicated from S/4HANA / IBP master data types)
-// ---------------------------------------------------------------------------
-entity Products {
-  key ID               : String(40);
-      description      : String(120);
-      s4_material_type : String(4);
-      product_group    : String(40);
-      unit_value_usd   : Decimal(15, 2);
-      bom_level        : Integer;
-      base_uom         : String(3);
-}
-
-entity Locations {
-  key ID            : String(20);
-      location_type : String(10);
-      name          : String(120);
-      country       : String(2);
-      s4_plant      : String(4);
-}
-
-entity Customers {
-  key ID                  : String(20);
-      name                : String(120);
-      region              : String(10);
-      priority            : Integer;
-      s4_business_partner : String(10);
-}
-
-entity Resources {
-  key ID             : String(30);
-      location       : String(20);
-      description    : String(120);
-      category       : String(20);
-      hours_per_week : Decimal(10, 2);
-}
-
-entity BOMItems {
-  key plant           : String(20);
-  key parent          : String(40);
-  key component       : String(40);
-      qty_per         : Decimal(13, 3);
-      component_level : Integer;
-}
-
-entity ProductionSourceResources {
-  key production_source_id       : String(60);
-  key resource_id                : String(30);
-      product_id                 : String(40);
-      location_id                : String(20);
-      hours_per_unit             : Decimal(10, 4);
-      production_lead_time_weeks : Integer;
-}
-
-entity TransportationLanes {
-  key from_location   : String(20);
-  key to_location     : String(20);
-  key product_id      : String(40);
-      lead_time_weeks : Integer;
-      mode            : String(30);
-}
-
-entity SupplierSourcing {
-  key product_id             : String(40);
-  key supplier_id            : String(20);
-      planned_delivery_weeks : Integer;
-      moq_rounding           : Integer;
-      unit_price_usd         : Decimal(15, 2);
-}
-
-// ---------------------------------------------------------------------------
 // Planning runs / scenarios (IBP scenario or version, or OBP planning run)
 // ---------------------------------------------------------------------------
 entity Scenarios {
   key ID          : String(30);
       name        : String(80);
       description : String(1000);
+      baseline      : String(30);   // run to compare against; null = BASE
+      planning_area : String(20);   // IBP planning area the run belongs to
+      run_job       : String(120);  // IBP planning run job that produced the data (job text, e.g. #OBP004)
+      run_finished_at : Timestamp;  // when that job finished
+      version_id    : String(20);   // IBP version (e.g. __BASELINE, PV0003)
+      version_name  : String(80);   // its name in IBP (e.g. Base Version, Test Version)
+      simulation_version : Integer; // IBP SimulationVersionID of the version (e.g. -4685)
 }
 
 entity PlanRuns : cuid, managed {
@@ -120,6 +57,7 @@ entity OrderFulfillment {
       req_week                  : Integer;
       req_date                  : Date;
       order_qty                 : Decimal(15, 2);
+      uom                       : String(10);   // unit of measure (IBP ProductBaseUnit, e.g. PC)
       confirmed_on_time         : Decimal(15, 2);
       confirmed_late            : Decimal(15, 2);
       unconfirmed               : Decimal(15, 2);
@@ -151,6 +89,7 @@ entity ConstraintEvents {
       component_shortfall_qty : Decimal(15, 2);
       supplier                : String(20);
       root_cause_path         : String(1000);
+      detail                  : String(500);  // what happened, from the data (e.g. receipt date vs need date)
 }
 
 /** Time-phased requirement vs supply for purchased components (TS view) */
@@ -172,7 +111,7 @@ entity ComponentShortages {
 
 entity CapacityLoad {
   key scenario                 : String(30);
-  key resource                 : String(30);
+  key resource                 : String(40);
   key week                     : Integer;
       location                 : String(20);
       week_date                : Date;
@@ -205,6 +144,9 @@ entity Pegging {
       fg_commit_week   : Integer;
       order_req_week   : Integer;
       backlog_recovery : Boolean;
+      supplier         : String(20);   // supplier / subcontractor of a purchase receipt
+      is_cause         : Boolean;      // the delay of the order starts here
+      uom              : String(10);   // base unit of measure of the product
 }
 
 entity ScenarioKPIs {
