@@ -18,6 +18,7 @@ service ExplainService {
     key o.scenario, key o.order_id, o.item, o.customer, o.priority, o.product, o.location, o.req_week, o.req_date,
         o.order_qty, o.uom, o.confirmed_on_time, o.confirmed_late, o.unconfirmed, o.max_delay_weeks, o.status,
         o.primary_constraint_type, o.primary_constraint_object, o.revenue_at_risk_usd, o.schedule_lines,
+        o.sold_to, o.customer_group, o.sales_org, o.distr_channel, o.order_type, o.net_value, o.currency,
         b.scenario        as base_scenario,
         b.status          as base_status,
         b.confirmed_late  as base_confirmed_late,
@@ -30,6 +31,10 @@ service ExplainService {
   @readonly entity Pegging            as projection on db.Pegging;
   @readonly entity PlanRuns           as projection on db.PlanRuns;
   @readonly entity Explanations       as projection on db.Explanations;
+  @readonly entity DemandCoverage     as projection on db.DemandCoverage;
+  @readonly entity CoverageGaps       as projection on db.CoverageGaps;
+  @readonly entity MasterNames        as projection on db.MasterNames;
+  @readonly entity CapacityDrivers    as projection on db.CapacityDrivers;
 
   type RootCause {
     rank        : Integer;
@@ -71,13 +76,29 @@ service ExplainService {
   function explainShortage(scenario : String, product : String, location : String, narrate : Boolean) returns Explanation;
 
   /** Why is this resource overloaded, and how much is backlog (bow-wave) vs new demand? */
-  function explainCapacity(scenario : String, resource : String, narrate : Boolean)          returns Explanation;
+  function explainCapacity(scenario : String, resource : String, narrate : Boolean, fromDate : Date, toDate : Date, fProduct : String, fLocation : String) returns Explanation;
 
-  /** Why did this planning run produce this result compared with the baseline run? */
-  function explainRun(scenario : String, baseline : String, narrate : Boolean)               returns Explanation;
+  /** Why did this planning run produce this result compared with the baseline run?
+      fromDate / toDate (optional, inclusive): only the date range selected in the app (orders by requested date, weekly data by week) */
+  function explainRun(scenario : String, baseline : String, narrate : Boolean, fromDate : Date, toDate : Date, fProduct : String, fLocation : String) returns Explanation;
 
-  /** Natural-language question, routed to the right analysis and grounded in facts */
-  action   ask(scenario : String, question : String)                                       returns Explanation;
+  /** Natural-language question, routed to the right analysis and grounded in facts.
+      flag (sent to the agent as Flag): T = typed by the user (default), B = a suggested question clicked in the app.
+      orderId / product + customer: the order or product selected in the app; the question is about it unless it names another */
+  action   ask(scenario : String, question : String, flag : String, orderId : String, product : String, customer : String, resource : String, fromDate : Date, toDate : Date, fProduct : String, fLocation : String) returns Explanation;
+
+  /** KPIs of a planning area's runs within a date range (fromDate / toDate inclusive; orders by requested date, weekly data by week) */
+  function rangeKpis(planningArea : String, fromDate : Date, toDate : Date, fProduct : String, fLocation : String)                       returns many ScenarioKPIs;
+
+  /** Time-series run: demand not covered per product × customer within a date range */
+  function rangeGaps(scenario : String, fromDate : Date, toDate : Date, fProduct : String, fLocation : String)                           returns many CoverageGaps;
+
+  /** Products and locations of the planning area's stored runs (for the product / location filters).
+      The functions above take the selection as fProduct / fLocation: one or more values, comma-separated */
+  function filterValues(planningArea : String)                                            returns { products : many String; locations : many String };
+
+  /** First and last date the planning area's stored runs have data for (for the date range filter) */
+  function dateBounds(planningArea : String)                                              returns { fromDate : Date; toDate : Date };
 
   type ChatAnswer {
     answer      : LargeString;
@@ -86,7 +107,7 @@ service ExplainService {
 
   /** Free-text message passed straight to the agent (no planning analysis), e.g. "Which planned orders exist for FG126?".
       userName is used only when no user is signed in (local dev); otherwise the signed-in user is sent. */
-  action   chat(message : String, userName : String)                                         returns ChatAnswer;
+  action   chat(message : String, userName : String, flag : String)                          returns ChatAnswer;
 
   /** Full multi-level pegging tree of an order as nested JSON */
   function peggingTree(scenario : String, orderId : String)                                 returns LargeString;
@@ -113,8 +134,13 @@ service ExplainService {
   type OrderSyncResult {
     scenario              : String;
     orders                : Integer;
-    excluded              : Integer;   // sales order items left out: requested before the cut-off date
-    cutoff                : Date;      // requested-date cut-off (orderCutoffDays), null = none
+    excluded              : Integer;   // sales order items left out: not updated in IBP since the cut-off
+    cutoff                : Date;      // newest order update in the version minus updatedWithinDays, null = none
+    notPlanned            : Integer;   // sales order items IBP has not planned yet (no confirmation from a planning run), left out
+    notPlannedOrders      : String;    // their order numbers
+    changedAfterRun       : Integer;   // sales order items changed in S/4 after the planning run: left out until the next run
+    changedAfterRunOrders : String;    // their order numbers
+    keptFromStore         : Integer;   // reload of the same run: sales order items kept with their stored values
     confirmationSource    : String;
     order_qty             : Decimal(17, 2);
     on_time_qty           : Decimal(17, 2);
@@ -122,6 +148,11 @@ service ExplainService {
     unconfirmed_qty       : Decimal(17, 2);
     on_time_fill_rate_pct : Decimal(6, 2);
     orders_on_time_pct    : Decimal(6, 2);
+    fromStore             : Boolean;   // same planning run as stored (or no run job found): the stored data, nothing read from IBP
+    reason                : String;    // why the stored data was kept: same-run | no-run-job | job-check-failed | ibp-not-reachable
+    removed               : Boolean;   // the version is no longer in IBP and was removed from the app
+    planningRun           : String;    // planning run job (job text)
+    runFinishedAt         : Timestamp;
   }
 
   /** Pull OBP sales orders (API_SALES) of a planning area / version from IBP as one run, with lateness and KPIs */
@@ -151,13 +182,35 @@ service ExplainService {
     salesOrders         : Integer;   // sales order items in IBP
     run                 : String;    // latest confirmation run in the version (job text)
     runFinishedAt       : Timestamp;
+    planningData        : Boolean;   // planning data API has sales orders for the version (false: treated as deleted)
   }
 
   /** Versions of a planning area that hold order-based planning sales orders in IBP */
   function ibpVersions(planningArea : String)                                                returns many IBPVersion;
 
   /** IBP connection settings the UI needs (configured planning area) */
-  function ibpSettings()                                                                     returns { planningArea : String; destination : String };
+  function ibpSettings()                                                                     returns { planningArea : String; destination : String; timeSeriesArea : String };
+
+  type TsRunResult {
+    code         : String;   // configured run, e.g. FIN
+    label        : String;   // e.g. Finite heuristic
+    scenario     : String;   // run in the app, e.g. SBPDEMO_FIN
+    loaded       : Boolean;
+    reason       : String;   // why it was not loaded
+    jobText      : String;   // e.g. S&OP Operator - 106
+    simulation   : String;
+    scenarioName : String;   // IBP scenario, e.g. S_FINITE
+    finishedAt   : Timestamp;
+    coveragePct  : Decimal(6, 2);
+    fromStore    : Boolean;  // same run as stored (or no run found): the stored data, nothing read from IBP
+  }
+
+  /** Load the time-series supply runs (cds.requires.ibp.timeSeries.runs) of a planning area from IBP: all, or one by code */
+  @requires: 'PlanningAdmin'
+  action   syncTimeSeriesFromIBP(planningArea : String, run : String)                         returns { planningArea : String; runs : many TsRunResult };
+
+  /** Time-series run: why is demand for this product (optionally one customer) not covered? */
+  function explainCoverage(scenario : String, product : String, customer : String, narrate : Boolean, fromDate : Date, toDate : Date, fProduct : String, fLocation : String) returns Explanation;
 
   /** Pull key figures / order data for a scenario from IBP via the IBP destination */
   @requires: 'PlanningAdmin'

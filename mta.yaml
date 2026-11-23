@@ -23,10 +23,13 @@ modules:
       ignore: ["node_modules/", ".env", "default-env.json", "*.sqlite"]  # dependencies are installed by Cloud Foundry; local files stay local
     parameters:
       buildpack: nodejs_buildpack
-      memory: 512M
+      memory: 1536M                     # loading OBP7F from IBP peaks at ~1.3 GB (512M crashed: exit 137, out of memory)
       disk-quota: 1024M
     properties:
       AGENT_DESTINATION: AI_Agent_Harman   # BTP destination of the agent (POST /chat, body {"message": "<text>"})
+      MEMORY_LOG: true                     # temporary: memory per load step in the app log (srv/lib/memlog.js); set false when done
+      OPTIMIZE_MEMORY: true                # Node buildpack: size the JS heap to the container memory, so GC runs before the limit
+      AGENT_TIMEOUT_MS: 180000             # how long to wait for the agent's answer (run summaries can take over a minute)
       SHIFT_HOURS: 22.5
       AIR_FREIGHT_WEEKS: 1
     provides:
@@ -163,6 +166,7 @@ resources:
                 ProxyType: Internet
                 HTML5.ForwardAuthToken: true
                 HTML5.DynamicDestination: true
+                HTML5.Timeout: 240000           # ms; longer than AGENT_TIMEOUT_MS, so a slow agent answer still reaches the browser
   - name: hx-explainer-html5-repo-host       # HTML5 Application Repository (hosts ibpplanexplainer)
     type: org.cloudfoundry.managed-service
     parameters:

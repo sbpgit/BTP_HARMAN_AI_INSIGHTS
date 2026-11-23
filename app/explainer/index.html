@@ -30,8 +30,31 @@
   h1 { margin: 0; font-weight: 800; font-stretch: 75%; font-size: clamp(28px, 4vw, 44px); line-height: 1; letter-spacing: -0.01em; }
   header p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
 
-  .area { display: flex; flex-direction: column; gap: 4px; align-self: start; margin-left: auto; color: var(--muted); font-size: 13px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-self: start; margin-left: auto; }
+  .area { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
   .area select { min-width: 180px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font-size: 15px; }
+  /* date range filter: preset, then from / to week */
+  .range-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .range-row select { min-width: 0; }
+  .range-row #rangeLevel { min-width: 110px; }
+  /* product / location filter: several values each, checkboxes in a dropdown, applied when it closes */
+  .multi { position: relative; }
+  .multi-btn { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 150px; max-width: 220px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font-size: 15px; cursor: pointer; text-align: left; }
+  .multi-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .multi-btn::after { content: "▾"; color: var(--muted); }
+  .multi-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max(100%, 240px); max-width: calc(100vw - 32px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgb(0 0 0 / .12); padding: 8px; }
+  .multi-pop input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+  .multi-list { max-height: 260px; overflow: auto; margin: 6px 0; color: var(--ink); font-size: 14px; }
+  .multi-list label { display: flex; gap: 8px; align-items: center; padding: 4px 4px; border-radius: 4px; cursor: pointer; }
+  .multi-list label:hover { background: var(--paper); }
+  .multi-list small { display: block; padding: 4px; color: var(--muted); }
+  .multi-foot { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .multi-foot button { padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); cursor: pointer; font-size: 14px; }
+  .multi-foot button.primary { background: var(--mask); border-color: var(--mask); color: #fff; }
+  .range-row #rangeClear { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--muted); cursor: pointer; padding: 6px 10px; font-size: 15px; }
+  .range small { color: var(--muted); font-size: 12px; min-height: 1em; }
 
   /* planning runs facet: every run of the planning area as a selectable chip */
   .runs { padding: 14px clamp(16px, 4vw, 48px); border-bottom: 1px solid var(--line); }
@@ -48,18 +71,38 @@
   .kpis { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px clamp(16px, 4vw, 48px); border-bottom: 1px solid var(--line); }
   .kpi b { font-weight: 700; font-size: 20px; margin-right: 6px; }
   .kpi span { color: var(--muted); }
+  .kpi.note { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+  .orders .fc { display: block; margin-top: 2px; }
   .delta.bad { color: var(--short); } .delta.good { color: var(--mask); }
 
-  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 24px; padding: 24px clamp(16px, 4vw, 48px) 48px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1.1fr); gap: 24px; padding: 24px clamp(16px, 4vw, 48px) 48px; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  /* wide screens: the right column reaches from where it starts down to the bottom of the window (height set by
+     fitAside(), never below the fold) and stays in view; the open tab's list takes all the space below the tabs
+     (and filters) and scrolls inside */
+  @media (min-width: 901px) {
+    aside { position: sticky; top: 16px; align-self: start; display: flex; flex-direction: column; height: calc(100vh - 32px); min-height: 320px; }
+    aside [role="tabpanel"]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    aside [role="tabpanel"] .orders { flex: 1; min-height: 0; max-height: none; }
+  }
 
   .ask { display: flex; gap: 8px; }
   .ask input { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
   .ask button, .primary { padding: 12px 18px; border: 0; border-radius: var(--r-sm); background: var(--mask); color: #fff; font-weight: 600; cursor: pointer; }
   .hints { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .about { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .about b { color: var(--ink, inherit); }
+  .about button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 15px; padding: 0 4px; }
   .hints button { border: 0; background: none; color: var(--mask); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 2px 4px; }
 
   .answer { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px 24px; }
+  .ai-loading { display: flex; align-items: flex-start; gap: 14px; }
+  .ai-loading .spinner { margin-top: 2px; }
+  .ai-loading > div { flex: 1; min-width: 0; }
+  .ai-loading p { margin: 0 0 6px; }
+  .ai-loading .what { font-weight: 700; }
+  .ai-loading .hint, .ai-loading .secs { color: var(--muted); font-size: 14px; }
+  .ai-loading button { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-sm); padding: 6px 12px; cursor: pointer; }
   .answer h2 { margin: 0 0 12px; font-size: 21px; line-height: 1.3; font-weight: 700; max-width: 62ch; }
   .narr { white-space: pre-wrap; max-width: 75ch; }
   .narr .h { display: block; font-size: 1.05em; margin-top: 4px; }
@@ -75,7 +118,8 @@
   .tag.MATERIAL { background: #F6E9DF; color: var(--copper); }
   .tag.CAPACITY, .tag.BACKLOG { background: #F5EED9; color: var(--late); }
   .tag.LEAD_TIME { background: #E8ECF3; color: #34507A; }
-  .tag.PAST_DUE { background: #F6E3DF; color: var(--short); }
+  .tag.PAST_DUE, .tag.SHORTFALL { background: #F6E3DF; color: var(--short); }
+  .tag.STOCK { background: #E8ECF3; color: #34507A; }
   .causes .obj { font-weight: 700; }
   .causes .imp { color: var(--muted); font-size: 14px; }
   .opts { margin: 16px 0 0; padding-left: 18px; }
@@ -90,6 +134,17 @@
   .st.LATE { color: var(--late); } .st.SHORT { color: var(--short); }
   .orders small { color: var(--muted); grid-column: 1 / -1; }
   .orders .was { color: var(--ink); }
+  .tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-bottom: 3px solid transparent; background: none; padding: 8px 10px 7px; margin-bottom: -1px;
+    font: inherit; font-size: 15px; font-weight: 700; color: var(--muted); cursor: pointer; text-align: left; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--mask); }
+  .tabs button:focus-visible { outline: 2px solid var(--mask); outline-offset: 2px; }
+  .tabs .count { font-weight: 400; }
+  .cap-list { max-height: 70vh; }
+  .cap-list .st.over { color: var(--short); }
+  .cap-list .st.full { color: var(--late); }
+  .cap-list .cap-sub { padding: 8px 14px 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .cap-list .kind { font-size: 12px; font-weight: 400; color: var(--muted); }
   .filter { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
   .filter select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
   .filter input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); }
@@ -98,6 +153,29 @@
 
   /* Pegging trace: copper traces from order down to chip-level supply */
   .trace { margin-top: 22px; }
+  .wk-bars { display: flex; align-items: flex-end; gap: 2px; height: 84px; padding: 6px 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  /* bars share the width (weeks at least 9px, scrolling when there are many); periods (month / quarter / year) wider apart, labelled */
+  .wk-bars button { flex: 1 1 0; min-width: 9px; max-width: 120px; min-height: 2px; padding: 0; border: 0; border-radius: 2px 2px 0 0; background: var(--mask); opacity: .55; cursor: pointer; }
+  .wk-bars.periods, .wk-labels { gap: 14px; }
+  .wk-bars.periods { height: 120px; }
+  .wk-labels { display: flex; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .wk-labels span { flex: 1 1 0; min-width: 9px; max-width: 120px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wk-labels b { display: block; color: var(--ink); font-weight: 600; }
+  .wk-bars button.full { background: var(--late); opacity: .8; }
+  .wk-bars button.over { background: var(--short); opacity: .85; }
+  .wk-bars button[aria-pressed="true"] { opacity: 1; outline: 2px solid var(--ink); outline-offset: 1px; }
+  .wk-head { margin: 10px 0 2px; font-weight: 700; }
+  #capDrivers td.link, #capDrivers span.link { color: var(--mask); text-decoration: underline; cursor: pointer; }
+  #capDrivers .tog { border: 0; background: none; padding: 0 6px 0 0; color: var(--muted); cursor: pointer; font-size: 13px; }
+  #capDrivers tr.po td { color: var(--muted); font-size: 13px; }
+  #capDrivers tr.po td:first-child { padding-left: 14px; }
+  /* capacity trace table: columns and values centred, with room between the columns */
+  #capTrace .mdt { overflow-x: auto; }
+  #capDrivers { border-collapse: collapse; }
+  #capDrivers th, #capDrivers td, #capDrivers .num { text-align: center; vertical-align: middle; padding: 6px 14px; }
+  #capDrivers .part { display: block; color: var(--muted); font-size: 12px; white-space: normal; max-width: 42ch; margin: 2px auto 0; }
+  #capDrivers .comp-qty { display: block; }
+  #capDrivers .st.np { color: var(--muted); font-style: italic; }
   .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
   .tree ul { margin-left: 14px; padding-left: 18px; border-left: 2px solid var(--copper); }
   .tree li { position: relative; padding: 5px 0; }
@@ -141,11 +219,30 @@
 <body>
 <header>
   <div>
-    <h1>Why the plan looks like this</h1>
+    <h1 id="title">Why the plan looks like this</h1>
     <p>Pick a planning run, ask about an order, component or line, and trace each confirmation down to the chip that limits it.</p>
   </div>
-  <div class="area"><label for="pa">Planning area</label>
-    <select id="pa" disabled><option value="">Loading…</option></select></div>
+  <div class="filters">
+    <div class="area range" id="rangeBox" hidden><label for="rangeLevel">Date range</label>
+      <div class="range-row">
+        <select id="rangeLevel" aria-label="Time level">
+          <option value="week">Week</option><option value="month">Month</option>
+          <option value="quarter">Quarter</option><option value="year">Year</option>
+        </select>
+        <select id="rangeFrom" aria-label="From"></select>
+        <span aria-hidden="true">–</span>
+        <select id="rangeTo" aria-label="To"></select>
+        <button type="button" id="rangeClear" title="Show all dates" aria-label="Show all dates">×</button>
+      </div>
+      <small id="rangeNote" aria-live="polite"></small>
+    </div>
+    <div class="area pick" id="prodBox" hidden><span id="fProductLbl">Product</span>
+      <div class="multi" id="fProduct"></div></div>
+    <div class="area pick" id="locBox" hidden><span id="fLocationLbl">Location</span>
+      <div class="multi" id="fLocation"></div></div>
+    <div class="area"><label for="pa">Planning area</label>
+      <select id="pa" disabled><option value="">Loading…</option></select></div>
+  </div>
 </header>
 <nav class="runs" aria-labelledby="runsHead">
   <div class="runs-bar">
@@ -164,6 +261,7 @@
       <input id="q" placeholder="e.g. Why is order 10000151 late? or Why is RES_CN01_SMT1 overloaded?" autocomplete="off">
       <button type="submit">Explain</button>
     </form>
+    <p class="about" id="about" hidden>About: <b id="aboutText"></b> <button type="button" id="aboutClear" aria-label="Ask about the whole run instead">×</button></p>
     <div class="hints" id="hints"></div>
     <article class="answer" id="answer" aria-live="polite"><p class="empty">Choose a run to see why it differs from the baseline.</p></article>
     <section class="trace" id="trace" hidden>
@@ -171,15 +269,35 @@
       <p class="note" id="traceNote"></p>
       <ul class="tree" id="tree"></ul>
     </section>
+    <section class="trace" id="capTrace" hidden aria-labelledby="capTraceHead">
+      <h3 id="capTraceHead">Capacity trace</h3>
+      <p class="note" id="capTraceNote"></p>
+      <div class="wk-bars" id="capWeeks" role="group" aria-label="Load against capacity per period"></div>
+      <div class="wk-labels" id="capWeekLabels" aria-hidden="true" hidden></div>
+      <p class="wk-head" id="capWeekHead"></p>
+      <p class="note" id="capWeekSplit"></p>
+      <div class="mdt"><table id="capDrivers"></table></div>
+    </section>
   </section>
 
   <aside>
-    <h3>Orders not on time <span class="count" id="ordersCount" aria-live="polite"></span></h3>
-    <div class="filter"><label for="cust">Customer</label>
-      <select id="cust"><option value="">All</option></select></div>
-    <div class="filter"><label for="orderSearch">Search</label>
-      <input id="orderSearch" type="search" placeholder="Order, product or customer" autocomplete="off"></div>
-    <ul class="orders" id="orders"></ul>
+    <!-- the two lists of a run as tabs: orders not on time / demand not covered, and capacity constraints -->
+    <div class="tabs" role="tablist" aria-label="Lists of the selected run">
+      <button type="button" role="tab" id="tabOrders" aria-selected="true" aria-controls="ordersPanel">
+        <span id="listHead">Orders not on time</span> <span class="count" id="ordersCount" aria-live="polite"></span></button>
+      <button type="button" role="tab" id="tabCap" aria-selected="false" aria-controls="capPanel" tabindex="-1" hidden>
+        Capacity constraints <span class="count" id="capCount"></span></button>
+    </div>
+    <section id="ordersPanel" role="tabpanel" aria-labelledby="tabOrders">
+      <div class="filter"><label for="cust">Customer</label>
+        <select id="cust"><option value="">All</option></select></div>
+      <div class="filter"><label for="orderSearch">Search</label>
+        <input id="orderSearch" type="search" placeholder="Order, product or customer" autocomplete="off"></div>
+      <ul class="orders" id="orders"></ul>
+    </section>
+    <section class="cap" id="capPanel" role="tabpanel" aria-labelledby="tabCap" hidden>
+      <ul class="orders cap-list" id="capList"></ul>
+    </section>
   </aside>
 </main>
 
@@ -200,7 +318,9 @@
 // approuter / Work Zone, path /<app>-<version>/index.html): relative, so the app's xs-app.json /odata route applies
 const API = location.pathname.startsWith('/explainer/') ? '/odata/v4/explain' : 'odata/v4/explain';
 // selected: chip key 'local:<run ID>' (data loaded in the app); 'ver:<version ID>' chips load a version from IBP
-const state = { scenario: 'S1_SOC_ALLOC', selected: null, baseKpi: null, order: null, changed: new Set(), local: [], ibp: [], ibpError: null, noOrders: new Set(), versions: {} };
+// fresh: order-based areas whose Base Version was loaded from IBP since the page was opened
+const state = { names: { CUSTOMER: {}, LOCATION: {} }, kpis: {}, fresh: new Set(), obpArea: null, tsArea: null, scenario: 'S1_SOC_ALLOC', selected: null, order: null, changed: new Set(), local: [], ibp: [], ibpError: null, noOrders: new Set(), versions: {},
+  ranges: (() => { try { return JSON.parse(localStorage.getItem('hx.dateRange')) || {}; } catch { return {}; } })(), bounds: {}, values: {}, rangeKpis: {}, rangeGaps: {}, rangePct: {} };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // agent answers use light Markdown: escape first, then only headings and bold become markup
@@ -230,8 +350,163 @@ function md(s) {
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 }
 const fmt = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
+const fmtH = (x) => Number(x || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
 const money = (x) => (Math.abs(x) >= 1e6 ? `$${(x / 1e6).toFixed(1)}M` : `$${fmt(x)}`);
 const q = (s) => encodeURIComponent(s);
+
+/*
+ * Date range filter, one per planning area (their loaded windows differ), remembered in the browser. Sales orders are
+ * in the range by requested date; weekly data (capacity, demand coverage, stock) by week: weeks from the Monday of the
+ * first day up to the last day. Presets are relative to today, so "Next 4 weeks" moves with the calendar.
+ */
+const RANGE_KEY = 'hx.dateRange';
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const addDaysIso = (s, n) => isoDay(new Date(Date.parse(`${s}T00:00:00Z`) + n * 864e5));
+const mondayOf = (s) => addDaysIso(s, -((new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7));
+const cwOf = (s) => { // ISO calendar week, e.g. "CW47 2026"
+  const x = new Date(`${s}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + 3 - ((x.getUTCDay() + 6) % 7));
+  const jan4 = new Date(Date.UTC(x.getUTCFullYear(), 0, 4));
+  return `CW${1 + Math.round(((x - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7)} ${x.getUTCFullYear()}`;
+};
+const dayLabel = (s) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/*
+ * IBP-style time settings (fixed periods, no rolling): time level Week / Month / Quarter / Year, From and To periods
+ * labelled as in IBP (W47 2026, NOV 2026, Q4 2026, 2026). No Day level: IBP's capacity, demand and stock are weekly.
+ */
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function periodStart(level, d) {
+  const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)) - 1;
+  if (level === 'week') return mondayOf(d);
+  if (level === 'month') return isoDay(new Date(Date.UTC(y, m, 1)));
+  if (level === 'quarter') return isoDay(new Date(Date.UTC(y, m - (m % 3), 1)));
+  if (level === 'year') return `${y}-01-01`;
+  return d;
+}
+function periodEnd(level, d) {
+  const s0 = periodStart(level, d), y = Number(s0.slice(0, 4)), m = Number(s0.slice(5, 7)) - 1;
+  if (level === 'week') return addDaysIso(s0, 6);
+  if (level === 'month') return addDaysIso(isoDay(new Date(Date.UTC(y, m + 1, 1))), -1);
+  if (level === 'quarter') return addDaysIso(isoDay(new Date(Date.UTC(y, m + 3, 1))), -1);
+  if (level === 'year') return `${y}-12-31`;
+  return d;
+}
+function periodLabel(level, start) {
+  const y = start.slice(0, 4), m = Number(start.slice(5, 7)) - 1;
+  if (level === 'week') { const [cw, wy] = cwOf(start).slice(2).split(' '); return `W${cw.padStart(2, '0')} ${wy}`; }
+  if (level === 'month') return `${MON[m]} ${y}`;
+  if (level === 'quarter') return `Q${Math.floor(m / 3) + 1} ${y}`;
+  if (level === 'year') return y;
+  return start;
+}
+/** the date range of a planning area: { from, to } or null (all dates) */
+function rangeOf(area) {
+  const r = area && state.ranges[area];
+  if (!r?.from || !r?.to) return null;
+  // saved with the former Day level: whole weeks
+  return r.level === 'day' ? { from: periodStart('week', r.from), to: periodEnd('week', r.to) } : { from: r.from, to: r.to };
+}
+const runRange = (id = state.scenario) => rangeOf(runOf(id)?.planning_area);
+/**
+ * The filter of a planning area: date range + product + location (each optional), or null when nothing is selected.
+ * Product: sales orders / demand of it, resources that make it or a component of it. Location: ship-from location of
+ * sales orders, plant of resources and stock (time-series demand has no location).
+ */
+// products / locations: one or more each (a single value saved by an older version counts as a list of one)
+const listOf = (v) => { const a = [].concat(v ?? []).filter(Boolean); return a.length ? a : null; };
+function filterOf(area) {
+  const r = rangeOf(area), s = area && state.ranges[area];
+  const f = { from: r?.from || null, to: r?.to || null, product: listOf(s?.product), location: listOf(s?.location) };
+  return f.from || f.product || f.location ? f : null;
+}
+const runFilter = (id = state.scenario) => filterOf(runOf(id)?.planning_area);
+const qs = (v) => `'${String(v).replace(/'/g, "''")}'`;
+const inF = (col, vals) => ` and ${col} in (${vals.map(qs).join(',')})`;
+/** the filter as function parameters (products / locations comma-separated), request body fields and OData filters */
+const filterArgs = (f) => (!f ? '' : (f.from ? `,fromDate=${f.from},toDate=${f.to}` : '') +
+  (f.product ? `,fProduct=${q(qs(f.product.join(',')))}` : '') + (f.location ? `,fLocation=${q(qs(f.location.join(',')))}` : ''));
+const rangeArgs = (id) => filterArgs(runFilter(id));
+const rangeBody = () => { const f = runFilter(); return !f ? {} : { ...(f.from ? { fromDate: f.from, toDate: f.to } : {}), ...(f.product ? { fProduct: f.product.join(',') } : {}), ...(f.location ? { fLocation: f.location.join(',') } : {}) }; };
+// sales orders: requested date, product, ship-from location
+const byDateF = (id) => { const f = runFilter(id); return !f ? '' : (f.from ? ` and req_date ge ${f.from} and req_date le ${f.to}` : '') + (f.product ? inF('product', f.product) : '') + (f.location ? inF('location', f.location) : ''); };
+// a week is in the range when its Thursday (most of its days, ISO rule) is: a week crossing a month end counts once
+const byWeekF = (id) => { const r = runRange(id); return r ? ` and week_date ge ${addDaysIso(r.from, -3)} and week_date le ${addDaysIso(r.to, -3)}` : ''; };
+// capacity: weeks of the range, resources at the location
+const capF = (id) => byWeekF(id) + (runFilter(id)?.location ? inF('location', runFilter(id).location) : '');
+/** "Figures for …" text of the filter, e.g. "sales orders requested 1 Dec 2026 – … · products TCU-5G, TCU-4G · location 2000" */
+const pickText = (one, vals, name = (v) => v) => (vals.length > 3 ? `${vals.length} ${one}s` : `${one}${vals.length > 1 ? 's' : ''} ${vals.map(name).join(', ')}`);
+const filterText = (f, what) => [f.from && `${what} ${rangeText(f)}`, f.product && pickText('product', f.product),
+  f.location && pickText('location', f.location, locName)].filter(Boolean).join(' · ');
+/**
+ * Multiple selection (product / location filter): a button ("All", the one value or "3 products") opening checkboxes with
+ * a search. The selection is applied with Apply or when the list closes (click outside); Escape discards it.
+ */
+function multiPick(box, noun, onApply) {
+  box.innerHTML = `<button type="button" class="multi-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="${box.id}Lbl ${box.id}Val"><span id="${box.id}Val">All</span></button>
+    <div class="multi-pop" hidden><input type="search" placeholder="Search ${noun}s" aria-label="Search ${noun}s">
+      <div class="multi-list" role="group" aria-label="${noun}s"></div>
+      <div class="multi-foot"><button type="button" data-act="all">All ${noun}s</button><button type="button" data-act="apply" class="primary">Apply</button></div></div>`;
+  const btn = box.querySelector('.multi-btn'), val = btn.firstElementChild, pop = box.querySelector('.multi-pop');
+  const search = pop.querySelector('input'), list = pop.querySelector('.multi-list');
+  let items = [], text = (v) => v, applied = [], sel = new Set();
+  const label = () => {
+    const a = [...sel];
+    val.textContent = !a.length ? 'All' : a.length === 1 ? text(a[0]) : `${a.length} ${noun}s`;
+    btn.title = a.map(text).join(', ');
+  };
+  const draw = () => {
+    const t = search.value.trim().toLowerCase();
+    const shown = items.filter((v) => !t || `${v} ${text(v)}`.toLowerCase().includes(t));
+    list.innerHTML = shown.map((v) => `<label><input type="checkbox" value="${esc(v)}"${sel.has(v) ? ' checked' : ''}>${esc(text(v))}</label>`).join('') ||
+      `<small>No ${noun} matches.</small>`;
+  };
+  const open = () => { pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); search.value = ''; draw(); search.focus(); };
+  const close = (apply) => {
+    if (pop.hidden) return;
+    pop.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    const now = items.filter((v) => sel.has(v)); // in list order
+    if (!apply) { sel = new Set(applied); label(); return; }
+    if (JSON.stringify(now) !== JSON.stringify(applied)) { applied = now; onApply(); }
+  };
+  btn.onclick = () => (pop.hidden ? open() : close(true));
+  search.oninput = draw;
+  list.onchange = (e) => { const v = e.target.value; if (e.target.checked) sel.add(v); else sel.delete(v); label(); };
+  pop.onclick = (e) => {
+    const act = e.target.closest('button')?.dataset.act;
+    if (act === 'all') { sel.clear(); draw(); label(); }
+    if (act === 'apply') { close(true); btn.focus(); }
+  };
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { close(false); btn.focus(); } });
+  document.addEventListener('click', (e) => { if (!box.contains(e.target)) close(true); });
+  return {
+    /** the values to offer and the selection (values no longer offered are dropped) */
+    set(values, picked, name) {
+      items = values; text = name || ((v) => v);
+      applied = values.filter((v) => (picked || []).includes(v)); sel = new Set(applied);
+      label(); if (!pop.hidden) draw();
+    },
+    get value() { return applied.length ? [...applied] : null; },
+  };
+}
+const picks = {};
+/**
+ * Capacity trace periods: the time level of the date filter (Month / Quarter / Year: weeks added up per period, a week
+ * in the period of its Thursday); Week and Day: weeks, as IBP's capacity is weekly
+ */
+const capLevel = (id) => { const l = state.ranges[runOf(id)?.planning_area]?.level; return ['month', 'quarter', 'year'].includes(l) ? l : 'week'; };
+const bucketOf = (level, wk) => (level === 'week' ? wk : periodStart(level, addDaysIso(wk, 3)));
+const bucketText = (level, key) => (level === 'week' ? cwLabel(key) : periodLabel(level, key));
+/** a week as IBP shows it: calendar week with its days, e.g. "CW48 (23–29 Nov 2026)" (d: the week's Monday) */
+function cwLabel(d) {
+  if (!d) return '';
+  const a = new Date(`${String(d).slice(0, 10)}T00:00:00Z`), b = new Date(a.getTime() + 6 * 864e5);
+  const M = (x) => x.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const days = a.getUTCFullYear() !== b.getUTCFullYear() ? `${a.getUTCDate()} ${M(a)} ${a.getUTCFullYear()}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`
+    : a.getUTCMonth() !== b.getUTCMonth() ? `${a.getUTCDate()} ${M(a)}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`
+    : `${a.getUTCDate()}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`;
+  return `${cwOf(String(d).slice(0, 10)).split(' ')[0]} (${days})`;
+}
+const rangeText = (r) => `${dayLabel(r.from)} – ${dayLabel(r.to)} (${cwOf(r.from)} – ${cwOf(r.to)})`;
 const when = (ts) => new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 async function get(path) {
@@ -245,7 +520,8 @@ async function get(path) {
 let csrfToken = null;
 async function csrf(renew) {
   if (csrfToken && !renew) return csrfToken;
-  const r = await fetch(API + '/', { headers: { 'X-CSRF-Token': 'Fetch', Accept: 'application/json' }, credentials: 'same-origin' });
+  // never from the browser cache: a cached answer carries no token, and the POST is then refused (403)
+  const r = await fetch(API + '/', { headers: { 'X-CSRF-Token': 'Fetch', Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
   csrfToken = r.headers.get('X-CSRF-Token'); // null without an approuter (cds watch): then none is needed
   return csrfToken;
 }
@@ -256,15 +532,34 @@ async function post(path, body) {
     body: JSON.stringify(body),
   });
   let r = await send(await csrf());
-  if (r.status === 403 && (r.headers.get('X-CSRF-Token') || '').toLowerCase() === 'required') r = await send(await csrf(true));
-  const d = await r.json().catch(() => ({}));
+  // refused by the approuter (token missing, expired or from another session): fetch a new token and try once more
+  if (r.status === 403 || r.status === 401) r = await send(await csrf(true));
+  const text = await r.text();
+  let d = {};
+  try { d = JSON.parse(text); } catch { /* not JSON, e.g. "502 Bad Gateway" from the Cloud Foundry router */ }
   if (!r.ok) {
+    if (r.status === 502 && !d.error) throw new Error('the service stopped while handling the request (HTTP 502), e.g. it ran out of memory. Try again; if it repeats, check the app logs on BTP');
     throw new Error(r.status === 403
       ? `Not authorized (403${d.error?.message ? `: ${d.error.message}` : ''}). Loading from IBP needs the role collection HX_IBP_Explainer_Admin, other actions HX_IBP_Explainer_Planner.`
-      : d.error?.message || r.statusText);
+      : d.error?.message || r.statusText || `HTTP ${r.status}${text ? `: ${text.slice(0, 200)}` : ''}`);
   }
   return d;
 }
+
+/** right column height: from its top on screen down to 16 px above the window's bottom (wide screens only) */
+function fitAside() {
+  const a = document.querySelector('aside');
+  if (!a) return;
+  if (!window.matchMedia('(min-width: 901px)').matches) { a.style.height = ''; return; }
+  const top = Math.max(16, a.getBoundingClientRect().top);
+  a.style.height = `${Math.max(320, window.innerHeight - top - 16)}px`;
+}
+let fitQueued = false;
+const queueFit = () => { if (!fitQueued) { fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitAside(); }); } };
+window.addEventListener('scroll', queueFit, { passive: true });
+window.addEventListener('resize', queueFit);
+// the header, run chips and KPIs above it change height (chips wrap, notes appear): fit again
+if (window.ResizeObserver) new ResizeObserver(queueFit).observe(document.body);
 
 async function init() {
   $('scen').onclick = (e) => {
@@ -274,17 +569,30 @@ async function init() {
     if (kind === 'local') selectScenario(id); else if (kind === 'ver') syncOrders(id);
   };
   $('pa').onchange = changeArea;
-  $('syncBtn').onclick = syncOrders;
+  $('rangeLevel').onchange = () => changeRange('level');
+  for (const id of ['rangeFrom', 'rangeTo']) $(id).onchange = () => changeRange('period');
+  $('rangeClear').onclick = () => changeRange('clear');
+  picks.product = multiPick($('fProduct'), 'product', () => changeRange('pick'));
+  picks.location = multiPick($('fLocation'), 'location', () => changeRange('pick'));
+  $('syncBtn').onclick = () => (isTs($('pa').value) ? syncTimeSeries() : syncOrders());
   $('cust').onchange = () => loadOrders();
   let searchTimer;
   $('orderSearch').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadOrders(), 300); };
-  $('askForm').onsubmit = (e) => { e.preventDefault(); ask($('q').value); };
+  $('askForm').onsubmit = (e) => { e.preventDefault(); ask($('q').value, 'T'); }; // typed question: Flag T
+  $('aboutClear').onclick = () => setSubject(null, { keepQuestion: true });
+  $('tabOrders').onclick = () => selectTab('orders');
+  $('tabCap').onclick = () => selectTab('cap');
+  // arrow keys move between the tabs (tab pattern)
+  document.querySelector('.tabs').onkeydown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || $('tabCap').hidden) return;
+    const next = state.tab === 'cap' ? 'orders' : 'cap';
+    selectTab(next);
+    $(next === 'cap' ? 'tabCap' : 'tabOrders').focus();
+  };
   const cancelBusy = () => ($('thinking').dataset.kind === 'sync' ? cancelSync() : cancelByUser());
   $('thinkingCancel').onclick = cancelBusy;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('thinking').hidden) cancelBusy(); });
-  const sc = await get('/Scenarios');
-  state.local = sc.value;
-  state.baseKpi = await get(`/ScenarioKPIs('BASE')`).catch(() => null);
+  await reloadRuns();
   renderRuns();
   $('answer').innerHTML = '<p class="empty">Loading the Base Version…</p>';
 }
@@ -292,10 +600,14 @@ async function init() {
 /** IBP scenarios of all planning areas, loaded once: their planning areas fill the planning area picker */
 async function loadIbp() {
   try {
-    const [cfg, sc] = await Promise.all([get('/ibpSettings()'), get('/ibpScenarios()')]);
+    // the scenario list only adds further planning areas: without it the configured areas are still offered
+    const [cfg, sc] = await Promise.all([get('/ibpSettings()'),
+      get('/ibpScenarios()').catch((e) => { console.warn('IBP scenarios not read:', e.message); return { value: [] }; })]);
     state.ibp = sc.value;
-    // the configured area is always offered, even without IBP scenarios (e.g. OBP7F: orders, no scenarios)
-    const areas = [...new Set([...state.ibp.map((s) => s.planningArea), cfg.planningArea].filter(Boolean))].sort();
+    state.tsArea = cfg.timeSeriesArea || null;
+    state.obpArea = cfg.planningArea || null;
+    // the configured areas are always offered, even without IBP scenarios (e.g. OBP7F: orders, no scenarios)
+    const areas = [...new Set([...state.ibp.map((s) => s.planningArea), cfg.planningArea, cfg.timeSeriesArea].filter(Boolean))].sort();
     const def = cfg.planningArea || '';
     $('pa').innerHTML = `<option value="">All planning areas</option>` +
       areas.map((a) => `<option value="${esc(a)}"${a === def ? ' selected' : ''}>${esc(a)}</option>`).join('');
@@ -308,14 +620,137 @@ async function loadIbp() {
 }
 
 
+/** right column: the orders / demand list or the capacity constraints; the choice stays when another run is selected */
+function selectTab(tab) {
+  if (tab === 'cap' && $('tabCap').hidden) tab = 'orders';
+  state.tab = tab;
+  for (const [t, btn, panel] of [['orders', 'tabOrders', 'ordersPanel'], ['cap', 'tabCap', 'capPanel']]) {
+    $(btn).setAttribute('aria-selected', t === tab);
+    $(btn).tabIndex = t === tab ? 0 : -1;
+    $(panel).hidden = t !== tab;
+  }
+}
+
+/** runs loaded in the app with their result (on-time fill rate for order-based runs, demand coverage for time series) */
+async function reloadRuns() {
+  const [sc, k, nm] = await Promise.all([get('/Scenarios'), get('/ScenarioKPIs?$select=scenario,on_time_fill_rate_pct').catch(() => ({ value: [] })),
+    get('/MasterNames?$top=5000').catch(() => ({ value: [] }))]);
+  state.local = sc.value;
+  state.names = { CUSTOMER: {}, LOCATION: {} };
+  for (const n of nm.value) (state.names[n.kind] ||= {})[n.id] = n.name;
+  state.kpis = Object.fromEntries(k.value.map((x) => [x.scenario, Number(x.on_time_fill_rate_pct)]));
+  state.rangeKpis = {}; state.rangeGaps = {}; // runs may have been loaded again
+  state.bounds = {}; state.values = {}; // and the dates, products and locations they cover: the filter lists are built again
+  showRange($('pa').value);
+  await refreshRangeKpis($('pa').value);
+}
+
+/** KPIs of the area's runs in its date range (cached per range); null when the area shows all dates */
+function rangeKpisOf(area) {
+  const f = filterOf(area);
+  if (!f) return Promise.resolve(null);
+  const key = `${area}|${JSON.stringify(f)}`;
+  state.rangeKpis[key] ||= get(`/rangeKpis(planningArea='${q(area)}'${filterArgs(f)})`)
+    .then((d) => Object.fromEntries(d.value.map((k) => [k.scenario, k]))).catch(() => ({}));
+  return state.rangeKpis[key];
+}
+/** run chips rank by the result in the range */
+async function refreshRangeKpis(area) {
+  const m = await rangeKpisOf(area);
+  state.rangePct = m ? Object.fromEntries(Object.entries(m).map(([id, k]) => [id, Number(k.on_time_fill_rate_pct)])) : {};
+}
+/** a run's KPIs: in its area's date range, otherwise as stored */
+async function kpiOf(id) {
+  const m = await rangeKpisOf(runOf(id)?.planning_area);
+  if (m) return m[id] || { orders: 0, order_qty: 0, on_time_qty: 0, late_qty: 0, unconfirmed_qty: 0, revenue_at_risk_usd: 0, on_time_fill_rate_pct: 0 };
+  return get(`/ScenarioKPIs('${q(id)}')`).catch(() => null);
+}
+
+/** the date range filter of the selected planning area: preset, from / to week (weeks the area's runs have data for) */
+async function showRange(area) {
+  $('rangeBox').hidden = !area;
+  if (!area) { $('prodBox').hidden = $('locBox').hidden = true; return; }
+  if (!state.bounds[area]) {
+    state.bounds[area] = await get(`/dateBounds(planningArea='${q(area)}')`).catch(() => ({}));
+  }
+  if ($('pa').value !== area) return;
+  const b = state.bounds[area] || {};
+  const r = rangeOf(area);
+  const saved = state.ranges[area]?.level;
+  const level = ['week', 'month', 'quarter', 'year'].includes(saved) ? saved : 'week'; // a range saved as Day: weeks
+  const today = isoDay(new Date());
+  const lo = [b.fromDate, r?.from, today].filter(Boolean).sort()[0];
+  const hi = [b.toDate, r?.to, today].filter(Boolean).sort().at(-1);
+  $('rangeLevel').value = level;
+  {
+    // the periods the loaded runs have data for; the current period in bold, as in IBP
+    const periods = [];
+    for (let p = periodStart(level, lo); p <= hi && periods.length < 400; p = addDaysIso(periodEnd(level, p), 1)) periods.push(p);
+    const now = periodStart(level, today);
+    const opt = (v, p) => `<option value="${v}"${p === now ? ' style="font-weight:700"' : ''}>${periodLabel(level, p)}</option>`;
+    $('rangeFrom').innerHTML = periods.map((p) => opt(p, p)).join('');
+    $('rangeTo').innerHTML = periods.map((p) => opt(periodEnd(level, p), p)).join('');
+    $('rangeFrom').value = r ? periodStart(level, r.from) : periods[0];
+    $('rangeTo').value = r ? periodEnd(level, r.to) : periodEnd(level, periods.at(-1));
+  }
+  $('rangeClear').hidden = !r;
+  $('rangeNote').textContent = r ? rangeText(r) : 'All dates of the loaded runs';
+  // product and location: the values the area's runs have
+  if (!state.values[area]) state.values[area] = await get(`/filterValues(planningArea='${q(area)}')`).catch(() => ({ products: [], locations: [] }));
+  if ($('pa').value !== area) return;
+  const v = state.values[area], cur = state.ranges[area] || {};
+  $('prodBox').hidden = $('locBox').hidden = false;
+  picks.product.set(v.products || [], listOf(cur.product));
+  picks.location.set(v.locations || [], listOf(cur.location), locName);
+}
+
+/** a new range: KPIs, chips, lists and the explanation of the selected run follow it */
+async function changeRange(what) {
+  const area = $('pa').value;
+  if (!area) return;
+  const level = $('rangeLevel').value;
+  const cur = rangeOf(area);
+  const chosen = { product: picks.product.value, location: picks.location.value }; // lists, or null (all)
+  if (what === 'pick') state.ranges[area] = { ...(state.ranges[area] || { level }), ...chosen }; // products / locations changed
+  else if (what === 'clear') state.ranges[area] = { level, ...chosen }; // all dates, the time level and the picks stay
+  else if (what === 'level') { // the same dates in periods of the new level (none selected: still all dates)
+    state.ranges[area] = cur ? { level, from: periodStart(level, cur.from), to: periodEnd(level, cur.to), ...chosen } : { level, ...chosen };
+  } else {
+    let from = $('rangeFrom').value;
+    let to = $('rangeTo').value;
+    if (from && to && from > to) [from, to] = [periodStart(level, to), periodEnd(level, from)]; // From after To: swapped
+    state.ranges[area] = { level, from, to, ...chosen };
+  }
+  try { localStorage.setItem(RANGE_KEY, JSON.stringify(state.ranges)); } catch { /* not remembered */ }
+  await showRange(area);
+  await refreshRangeKpis(area);
+  renderRuns();
+  if (state.scenario && runOf(state.scenario)?.planning_area === area) selectScenario(state.scenario);
+}
+/** "ID · Name" when IBP master data has a real name for it, else the ID (customers and locations) */
+const named = (kind, id) => (state.names[kind]?.[id] ? `${id} · ${state.names[kind][id]}` : id || '');
+const custName = (id) => named('CUSTOMER', id);
+const locName = (id) => named('LOCATION', id);
+const resultOf = (id) => {
+  const v = filterOf(runOf(id)?.planning_area) ? state.rangePct[id] : state.kpis[id];
+  return Number.isFinite(v) ? v : -1;
+};
+/** loaded runs of an area, best result first (e.g. infinite heuristic, then finite heuristic, then optimizer) */
+const rankedRuns = (area) => state.local.filter((l) => l.planning_area === area).sort((a, b) => resultOf(b.ID) - resultOf(a.ID) || String(a.name).localeCompare(String(b.name)));
+
 function renderRuns() {
   const area = $('pa').value;
+  // heading names the kind of planning of the area: order-based (OBP7F) or time-series (SBPDEMO)
+  $('title').textContent = isTs(area) ? 'Time Series Planning' : area && area === state.obpArea ? 'Order Based Planning' : 'Why the plan looks like this';
   // IBP scenarios are not shown: IBP's order APIs return no order data for scenario simulations
   const chips = [
-    ...state.local.filter((l) => !area || l.planning_area === area).map((l) => ({
+    ...(area ? rankedRuns(area) : state.local).map((l) => ({
       key: `local:${l.ID}`, loaded: true,
       // runs from IBP: version name, the planning run job that produced the data and when, e.g. "Base Version · #OBP008 · 2 Nov, 17:29"
-      label: [l.name, l.run_job, l.run_finished_at && when(l.run_finished_at)].filter(Boolean).join(' · '),
+      // time-series runs also name the IBP scenario they planned in, e.g. "Finite heuristic · S_FINITE · S&OP Operator - 106 · …"
+      // with its result, e.g. "Infinite heuristic · 100% covered · S_INFINITE · …"; chips are sorted by it, best first
+      label: [l.name, resultOf(l.ID) >= 0 && `${fmtH(resultOf(l.ID))}% ${l.plan_type === 'TS' ? 'covered' : 'on time'}`,
+        l.scenario_name, l.run_job, l.run_finished_at && when(l.run_finished_at)].filter(Boolean).join(' · '),
       title: l.description,
     })),
     // versions in IBP with sales orders that are not loaded yet: click loads them
@@ -338,6 +773,10 @@ function renderRuns() {
 /** the IBP button reloads the selected version, otherwise loads / reloads the Base Version */
 function syncLabel() {
   const area = $('pa').value;
+  if (isTs(area)) {
+    $('syncBtn').textContent = `${tsRuns(area).length ? 'Reload' : 'Load'} ${area} time-series runs from IBP`;
+    return;
+  }
   const sel = selectedVersionRun();
   $('syncBtn').textContent = sel ? `Reload ${sel.name} from IBP`
     : `${versionRun(area, '__BASELINE') ? 'Reload' : 'Load'} ${area} Base Version from IBP`;
@@ -360,19 +799,32 @@ const selectedVersionRun = () => {
   return l && l.planning_area === $('pa').value && (l.version_id || l.ID === `${l.planning_area}_BASELINE`) ? l : null;
 };
 
-/** versions with sales orders in IBP for the planning area (once per area) */
+/** the time-series planning area (cds.requires.ibp.timeSeries): its runs are heuristic / optimizer runs, not versions */
+const isTs = (area) => !!area && area === state.tsArea;
+const tsRuns = (area) => state.local.filter((l) => l.planning_area === area && l.plan_type === 'TS');
+const runOf = (id) => state.local.find((s) => s.ID === id);
+
+/**
+ * versions with sales orders in IBP for the planning area (once per area); the service also removes stored versions
+ * IBP no longer has (e.g. a deleted Test Version), so the stored runs are read again
+ */
 async function loadVersions(area) {
-  if (!area || state.versions[area]) return;
+  if (!area || isTs(area) || state.versions[area]) return;
   state.versions[area] = [];
   try {
     state.versions[area] = (await get(`/ibpVersions(planningArea='${q(area)}')`)).value;
+    await reloadRuns();
   } catch { /* the version list is optional; the Base Version still loads */ }
-  if ($('pa').value === area) renderRuns();
+  if ($('pa').value !== area) return;
+  renderRuns();
+  if (state.selected && !$('scen').querySelector(`button[data-key="${CSS.escape(state.selected)}"]`)) clearSelection();
 }
 
 function changeArea() {
   $('syncMsg').textContent = '';
   loadVersions($('pa').value);
+  showRange($('pa').value);
+  refreshRangeKpis($('pa').value).then(renderRuns);
   renderRuns();
   if (state.selected && !$('scen').querySelector(`button[data-key="${CSS.escape(state.selected)}"]`)) clearSelection();
   autoLoad();
@@ -388,13 +840,23 @@ function autoLoad() {
   if (!area) return;
   const current = state.selected?.startsWith('local:') && state.local.find((l) => `local:${l.ID}` === state.selected);
   if (current && current.planning_area === area) return;
+  if (isTs(area)) {
+    // the runs are loaded from IBP once per page load (stored runs may be days old), then the configured default run
+    // (finite heuristic) is shown; within the same page load they are reused when the area is shown again
+    const runs = tsRuns(area);
+    if (runs.length && state.fresh.has(area)) return selectScenario(rankedRuns(area)[0].ID); // best coverage first
+    if ($('syncBtn').disabled) return;
+    return syncTimeSeries();
+  }
+  // order-based: the Base Version is loaded from IBP once per page load (stored data may be days old); within the same
+  // page load it is reused when the area is shown again
   const base = versionRun(area, '__BASELINE');
-  if (base) return selectScenario(base.ID);
+  if (base && state.fresh.has(area)) return selectScenario(rankedRuns(area)[0].ID); // best on-time fill rate first
   if (state.noOrders.has(area) || $('syncBtn').disabled) {
     $('answer').innerHTML = '<p class="empty">No order-based planning data in this planning area.</p>';
     return;
   }
-  syncOrders('__BASELINE');
+  syncOrders('__BASELINE', { pickBest: true }); // opening the area: then show the best run
 }
 
 function clearSelection() {
@@ -404,9 +866,13 @@ function clearSelection() {
   $('kpis').innerHTML = '';
   $('hints').innerHTML = '';
   $('trace').hidden = true;
+  $('capTrace').hidden = true;
   state.order = null; // a trace still loading for another order is dropped
+  setSubject(null);
   $('orders').innerHTML = '';
   $('ordersCount').textContent = '';
+  $('tabCap').hidden = true;
+  selectTab('orders');
   $('answer').innerHTML = '<p class="empty">Choose a planning run above.</p>';
 }
 
@@ -418,38 +884,105 @@ function cancelSync() {
   $('syncMsg').textContent = 'Stopped waiting. The load continues in the background; the run appears when it is finished.';
 }
 
-async function syncOrders(versionId) {
+async function syncOrders(versionId, { pickBest = false } = {}) {
   const area = $('pa').value;
   // button: reload the selected version, otherwise the Base Version
   if (typeof versionId !== 'string') versionId = selectedVersionRun()?.version_id || '__BASELINE';
   const label = (state.versions[area] || []).find((v) => v.versionId === versionId)?.versionName || versionId.replace(/^__BASELINE$/, 'Base Version');
   const seq = ++syncSeq;
   $('syncBtn').disabled = true; // stays disabled until the server has finished, also after Cancel
-  $('syncMsg').textContent = `Loading ${area} ${label} from IBP…`;
-  showThinking(`Loading ${area} ${label} from IBP`, 'sales orders, supply and stock; rebuilding lateness and pegging…', 'sync');
+  $('syncMsg').textContent = `Checking ${area} ${label}…`;
+  showThinking(`Checking ${area} ${label}`, 'sales orders, supply and stock, capacity constraints, lateness and pegging', 'sync');
   try {
     const r = await post('/syncOrdersFromIBP', { planningArea: area, versionId });
+    // opening the area: the other stored versions are checked too (replaced only when IBP has a new run for them)
+    if (pickBest) {
+      for (const v of state.local.filter((l) => l.planning_area === area && l.version_id && l.version_id !== versionId && l.plan_type !== 'TS')) {
+        await post('/syncOrdersFromIBP', { planningArea: area, versionId: v.version_id }).catch(() => {});
+      }
+    }
     if (seq !== syncSeq) { // cancelled meanwhile: show the new run, do not switch to it
-      state.local = (await get('/Scenarios')).value;
+      await reloadRuns();
       renderRuns();
       $('syncMsg').textContent = r.orders ? `${label}: ${fmt(r.orders)} sales order items loaded in the background.` : $('syncMsg').textContent;
       return;
     }
+    if (versionId === '__BASELINE') state.fresh.add(area);
+    if (r.removed) { // the version is no longer in IBP
+      await reloadRuns();
+      renderRuns();
+      if (state.selected && !$('scen').querySelector(`button[data-key="${CSS.escape(state.selected)}"]`)) clearSelection();
+      $('syncMsg').textContent = `${area} ${label} no longer exists in IBP; removed from the app.`;
+      return;
+    }
     if (!r.orders) {
       if (versionId === '__BASELINE') state.noOrders.add(area); // not asked again automatically; the button still works
-      $('syncMsg').textContent = r.excluded
-        ? `${area} ${label}: all ${fmt(r.excluded)} sales order items were requested before ${r.cutoff} and are left out.`
+      $('syncMsg').textContent = r.notPlanned
+        ? `${area} ${label}: no planned sales orders; ${fmt(r.notPlanned)} not planned by IBP yet (${r.notPlannedOrders}). Run the planning run in IBP, then reload.`
+        : r.excluded
+        ? `${area} ${label}: all ${fmt(r.excluded)} sales order items were last updated in IBP before ${r.cutoff} and are left out.`
         : `No order-based planning sales orders found in ${area} ${label}.`;
       return;
     }
-    state.local = (await get('/Scenarios')).value;
+    await reloadRuns();
     renderRuns();
-    $('syncMsg').textContent = `${label}: ${fmt(r.orders)} sales order items loaded; lateness from ${r.confirmationSource}.` +
-      (r.excluded ? ` ${fmt(r.excluded)} requested before ${r.cutoff} left out.` : '');
+    state.msgFor = r.scenario; // this message is about that version only
+    $('syncMsg').textContent = r.fromStore
+      ? `${label}: ${r.reason === 'ibp-not-reachable' ? 'IBP not reachable' : r.reason === 'job-check-failed' ? 'planning run could not be checked'
+        : `no new planning run${r.runFinishedAt ? ` since ${when(r.runFinishedAt)}` : ''}`}; showing the stored data (${fmt(r.orders)} sales order items` +
+        (r.notPlanned ? `, ${fmt(r.notPlanned)} not planned by IBP yet` : '') + (r.changedAfterRun ? `, ${fmt(r.changedAfterRun)} changed in S/4 after the run` : '') + ').'
+      : `${label}: ${fmt(r.orders)} sales order items loaded.` + (r.notPlanned ? ` ${fmt(r.notPlanned)} not planned by IBP yet.` : '') +
+        (r.changedAfterRun ? ` ${fmt(r.changedAfterRun)} changed in S/4 after the run, shown after the next run.` : '');
     hideThinking();
-    selectScenario(r.scenario); // the AI summary takes over the overlay
+    // opening the area: the run with the best on-time fill rate; a version loaded on request: that version
+    selectScenario(pickBest ? rankedRuns(area)[0]?.ID || r.scenario : r.scenario); // the AI summary takes over the overlay
   } catch (e) {
-    if (seq === syncSeq) $('syncMsg').textContent = `Could not load from IBP: ${e.message}`;
+    if (seq !== syncSeq) return;
+    // IBP not reachable: show the version as last loaded, if the app has it, and say so
+    const stored = versionRun(area, versionId);
+    const fallBack = stored && state.selected !== `local:${stored.ID}`;
+    $('syncMsg').textContent = `Could not load from IBP: ${e.message}` +
+      (fallBack ? ` Showing ${label} as loaded earlier${stored.run_finished_at ? ` (planning run of ${when(stored.run_finished_at)})` : ''}.` : '');
+    if (fallBack) { hideThinking(); selectScenario(stored.ID); }
+  } finally {
+    if (seq === syncSeq && $('thinking').dataset.kind === 'sync') hideThinking();
+    $('syncBtn').disabled = false;
+  }
+}
+
+/** Load the time-series runs (infinite / finite heuristic, optimizer) of the area from the scenarios they planned in */
+async function syncTimeSeries() {
+  const area = $('pa').value;
+  const keep = state.selected?.startsWith('local:') && runOf(state.selected.slice(6))?.planning_area === area ? state.selected.slice(6) : null;
+  const seq = ++syncSeq;
+  $('syncBtn').disabled = true;
+  $('syncMsg').textContent = `Checking ${area} time-series runs…`;
+  showThinking(`Checking ${area} time-series runs`, 'demand coverage, projected stock and capacity constraints of each run', 'sync');
+  try {
+    const r = await post('/syncTimeSeriesFromIBP', { planningArea: area });
+    state.fresh.add(area);
+    await reloadRuns();
+    renderRuns();
+    const ok = r.runs.filter((x) => x.loaded);
+    const msg = ok.map((x) => `${x.label} ${Number(x.coveragePct).toFixed(1)}%`).join(', ');
+    const missing = r.runs.filter((x) => !x.loaded).map((x) => `${x.label} (${x.reason})`).join('; ');
+    state.msgFor = null; // about all runs of the area: stays when another of its runs is selected
+    const kept = ok.filter((x) => x.fromStore);
+    const stored = !kept.length ? '' : kept.length === ok.length ? ' No new planning runs; showing the stored data.'
+      : ` No new run for ${kept.map((x) => x.label).join(', ')} (stored data).`;
+    $('syncMsg').textContent = (ok.length ? `Demand covered: ${msg}.${stored}` : 'No time-series run could be read from IBP.') + (missing ? ` Not loaded: ${missing}.` : '');
+    if (seq !== syncSeq || !ok.length) return;
+    hideThinking();
+    // the run the user was looking at, otherwise the one with the best coverage
+    const def = ok.find((x) => x.scenario === keep) || rankedRuns(area)[0] && { scenario: rankedRuns(area)[0].ID } || ok[0];
+    selectScenario(def.scenario); // the AI summary takes over the overlay
+  } catch (e) {
+    if (seq !== syncSeq) return;
+    // IBP not reachable: show the runs as last loaded, if the app has them, and say so
+    const stored = tsRuns(area);
+    const fallBack = stored.length && !stored.some((x) => state.selected === `local:${x.ID}`);
+    $('syncMsg').textContent = `Could not load from IBP: ${e.message}` + (fallBack ? ' Showing the runs as loaded earlier.' : '');
+    if (fallBack) { hideThinking(); selectScenario(rankedRuns(area)[0].ID); }
   } finally {
     if (seq === syncSeq && $('thinking').dataset.kind === 'sync') hideThinking();
     $('syncBtn').disabled = false;
@@ -459,39 +992,101 @@ async function syncOrders(versionId) {
 async function selectScenario(id) {
   state.scenario = id;
   markSelected(`local:${id}`);
+  // a load message about another version (e.g. "Test Version: … loaded") does not describe this run
+  if (state.msgFor && state.msgFor !== id) { $('syncMsg').textContent = ''; state.msgFor = null; }
+  if (runOf(id)?.plan_type === 'TS') return selectTsRun(id);
+  $('listHead').textContent = 'Orders not on time';
+  $('orderSearch').placeholder = 'Order, product or customer';
+  $('q').placeholder = 'e.g. Why is order 10000151 late? or Why is RES_CN01_SMT1 overloaded?';
   const baseline = state.local.find((s) => s.ID === id)?.baseline || 'BASE';
-  const [k, ch] = await Promise.all([get(`/ScenarioKPIs('${q(id)}')`), get(`/ScenarioChanges?$filter=scenario eq '${q(id)}'&$select=object_id`)]);
+  const [k, ch] = await Promise.all([kpiOf(id), get(`/ScenarioChanges?$filter=scenario eq '${q(id)}'&$select=object_id`)]);
+  if (state.scenario !== id || !k) return;
   state.changed = new Set(ch.value.map((c) => c.object_id));
   state.runOrders = k.orders;
   const baseRun = state.local.find((s) => s.ID === baseline);
-  const b = baseline === 'BASE' ? state.baseKpi : baseline !== id ? await get(`/ScenarioKPIs('${q(baseline)}')`).catch(() => null) : null;
+  const b = baseline !== id && baseRun ? await kpiOf(baseline) : null; // the run it is compared with, when stored
   const d = b && id !== baseline ? (k.on_time_fill_rate_pct - b.on_time_fill_rate_pct).toFixed(1) : null;
   $('kpis').innerHTML = `
     <div class="kpi"><b>${Number(k.on_time_fill_rate_pct).toFixed(1)}%</b><span>on-time fill rate</span>
       ${d !== null ? ` <span class="delta ${d < 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d} pts vs ${esc(baseRun?.name || 'baseline')}</span>` : ''}</div>
     <div class="kpi"><b>${money(k.revenue_at_risk_usd)}</b><span>revenue late or unconfirmed</span></div>
     <div class="kpi"><b>${fmt(k.late_qty)}</b><span>units late</span></div>
-    <div class="kpi"><b>${fmt(k.unconfirmed_qty)}</b><span>units unconfirmed</span></div>`;
+    <div class="kpi"><b>${fmt(k.unconfirmed_qty)}</b><span>units unconfirmed</span></div>${rangeKpiNote(id, 'sales orders requested')}${notPlannedNote(runOf(id))}`;
   $('hints').innerHTML = (baseline === 'BASE'
     ? ['Why is this run different from baseline?', 'Why is RES_MX01_FA1 overloaded?', 'Why is SOC-A78 short?']
     : ['Summarise this planning run', 'Which orders are not confirmed on time?'])
     .map((h) => `<button type="button">${esc(h)}</button>`).join('');
-  $('hints').onclick = (e) => { if (e.target.tagName === 'BUTTON') { $('q').value = e.target.textContent; ask(e.target.textContent); } };
+  $('hints').onclick = (e) => { if (e.target.tagName === 'BUTTON') { $('q').value = e.target.textContent; ask(e.target.textContent, 'B'); } };
   $('trace').hidden = true;
+  $('capTrace').hidden = true;
   state.order = null; // a trace still loading for another order is dropped
+  setSubject(null);
   $('orderSearch').value = '';
   loadCustomers(id).then(() => loadOrders());
-  explain(`/explainRun(scenario='${q(id)}',baseline='${q(baseline)}',narrate=true)`, null, `Explaining planning run ${state.local.find((s) => s.ID === id)?.name || id}`);
+  loadCapacity(id);
+  explain(`/explainRun(scenario='${q(id)}',baseline='${q(baseline)}',narrate=true${rangeArgs(id)})`, null, `Explaining planning run ${state.local.find((s) => s.ID === id)?.name || id}`);
 }
 
-/** customers of the selected run, for the filter (IBP orders have no priority) */
+/** Time-series run: demand coverage instead of order lateness; the list shows product × customer demand not covered */
+async function selectTsRun(id) {
+  const run = runOf(id);
+  const baseline = run.baseline || id;
+  const [k, b] = await Promise.all([kpiOf(id), baseline !== id ? kpiOf(baseline) : null]);
+  if (state.scenario !== id || !k) return;
+  const d = b ? (k.on_time_fill_rate_pct - b.on_time_fill_rate_pct).toFixed(1) : null;
+  $('kpis').innerHTML = `
+    <div class="kpi"><b>${Number(k.on_time_fill_rate_pct).toFixed(1)}%</b><span>of consensus demand covered</span>
+      ${d !== null ? ` <span class="delta ${d < 0 ? 'bad' : 'good'}">${d > 0 ? '+' : ''}${d} pts vs ${esc(runOf(baseline)?.name || 'reference run')}</span>` : ''}</div>
+    <div class="kpi"><b>${fmt(k.order_qty)}</b><span>consensus demand</span></div>
+    <div class="kpi"><b>${fmt(k.on_time_qty)}</b><span>covered (constrained demand)</span></div>
+    <div class="kpi"><b>${fmt(k.unconfirmed_qty)}</b><span>not covered</span></div>${rangeKpiNote(id, 'demand in the weeks')}`;
+  $('listHead').textContent = 'Demand not covered';
+  $('orderSearch').placeholder = 'Product or customer';
+  $('q').placeholder = 'e.g. Why is TCU-5G-NEW not covered? or Summarise this planning run';
+  $('hints').innerHTML = ['Summarise this planning run', 'Which products are not covered?']
+    .map((h) => `<button type="button">${esc(h)}</button>`).join('');
+  $('hints').onclick = (e) => { if (e.target.tagName === 'BUTTON') { $('q').value = e.target.textContent; ask(e.target.textContent, 'B'); } };
+  $('trace').hidden = true;
+  $('capTrace').hidden = true;
+  state.order = null;
+  setSubject(null);
+  $('orderSearch').value = '';
+  loadCustomers(id).then(() => loadOrders());
+  loadCapacity(id);
+  explain(`/explainRun(scenario='${q(id)}',baseline='${q(baseline)}',narrate=true${rangeArgs(id)})`, null, `Explaining planning run ${run.name}`);
+}
+
+/** says which dates the figures cover when a date range is selected */
+function rangeKpiNote(id, what) {
+  const f = runFilter(id);
+  return f ? `<div class="kpi note">Figures for ${esc(filterText(f, what))}.</div>` : '';
+}
+
+/** orders IBP has not planned yet (no confirmation from a planning run): left out of the figures, named here */
+function notPlannedNote(run) {
+  const ids = run?.not_planned ? run.not_planned.split(', ') : [];
+  const ch = run?.changed_after_run ? run.changed_after_run.split(', ') : [];
+  return (ids.length ? `<div class="kpi note">${ids.length} sales order${ids.length === 1 ? '' : 's'} not planned by IBP yet, e.g. changed after the last planning run (not counted): ${esc(ids.join(', '))}</div>` : '') +
+    (ch.length ? `<div class="kpi note">${ch.length} sales order${ch.length === 1 ? '' : 's'} changed in S/4 after this planning run; shown after the next run (not counted): ${esc(ch.length > 30 ? `${ch.slice(0, 30).join(', ')} and ${ch.length - 30} more` : ch.join(', '))}</div>` : '');
+}
+
+/** customers of the selected run, for the filter (delivery priority is per order: shown with each order) */
 async function loadCustomers(id) {
   const keep = $('cust').value;
-  const f = `scenario eq '${id}' and status ne 'ON_TIME'`;
-  const d = await get(`/Orders?$apply=filter(${q(f)})/groupby((customer,priority))&$orderby=priority,customer`);
+  if (runOf(id)?.plan_type === 'TS') {
+    const t = runFilter(id)
+      ? { value: [...new Set((await rangeGapsOf(id)).map((g) => g.customer))].sort().map((customer) => ({ customer })) }
+      : await get(`/CoverageGaps?$apply=filter(${q(`scenario eq '${id}' and uncovered_qty gt 0`)})/groupby((customer))&$orderby=customer`);
+    if (state.scenario !== id) return;
+    $('cust').innerHTML = '<option value="">All</option>' + t.value.map((c) => `<option value="${esc(c.customer)}">${esc(custName(c.customer))}</option>`).join('');
+    $('cust').value = t.value.some((c) => c.customer === keep) ? keep : '';
+    return;
+  }
+  const f = `scenario eq '${id}' and status ne 'ON_TIME'` + byDateF(id);
+  const d = await get(`/Orders?$apply=filter(${q(f)})/groupby((customer))&$orderby=customer`);
   if (state.scenario !== id) return; // another run was selected meanwhile
   $('cust').innerHTML = '<option value="">All</option>' + d.value.map((c) =>
-    `<option value="${esc(c.customer)}">${esc(c.customer)}${c.priority != null ? ` (priority ${c.priority})` : ''}</option>`).join('');
+    `<option value="${esc(c.customer)}">${esc(custName(c.customer))}</option>`).join('');
   $('cust').value = d.value.some((c) => c.customer === keep) ? keep : '';
 }
 
@@ -501,12 +1096,20 @@ let ordersSeq = 0;
  * Orders not on time of the selected run, PAGE at a time ("Show more" appends the next page).
  * Customer filter and search (order number, product, customer) are applied by the service, so the count covers all matches.
  */
+/** the order's IBP attributes that demand prioritization uses, e.g. " Delivery priority 3 · order type TA · 19,950 EUR" */
+function orderAttrText(o) {
+  const parts = [o.priority != null && `Delivery priority ${o.priority}`, o.order_type && `order type ${esc(o.order_type)}`,
+    o.customer_group && `customer group ${esc(o.customer_group)}`, o.sales_org && `sales org ${esc(o.sales_org)}`,
+    o.distr_channel && `channel ${esc(o.distr_channel)}`, o.net_value != null && `${fmt(o.net_value)} ${esc(o.currency || '')}`.trim()].filter(Boolean);
+  return parts.length ? `<br>${parts.join(' · ')}` : '';
+}
 async function loadOrders({ more = false } = {}) {
   if (!state.selected?.startsWith('local:')) return; // no loaded run selected
+  if (runOf(state.scenario)?.plan_type === 'TS') return loadGaps({ more });
   const seq = more ? ordersSeq : ++ordersSeq;
   const c = $('cust').value;
   const term = $('orderSearch').value.trim().toLowerCase().replace(/'/g, "''");
-  const f = `scenario eq '${state.scenario}' and status ne 'ON_TIME'` + (c ? ` and customer eq '${c}'` : '') +
+  const f = `scenario eq '${state.scenario}' and status ne 'ON_TIME'` + byDateF() + (c ? ` and customer eq '${c}'` : '') +
     (term ? ` and (contains(order_id,'${term}') or contains(tolower(product),'${term}') or contains(tolower(customer),'${term}'))` : '');
   const skip = more ? $('orders').querySelectorAll('button[data-id]').length : 0;
   const d = await get(`/Orders?$filter=${q(f)}&$orderby=revenue_at_risk_usd desc,unconfirmed desc,order_id&$top=${PAGE}&$skip=${skip}&$count=true`);
@@ -517,9 +1120,9 @@ async function loadOrders({ more = false } = {}) {
     (shown < n ? `, ${fmt(shown)} shown` : '');
   const rows = d.value.map((o) => `
     <li><button type="button" data-id="${esc(o.order_id)}">
-      <span><b>${esc(o.order_id.replace(/^0+/, ''))}</b> ${esc(o.customer)}, ${esc(o.product)}</span>
+      <span><b>${esc(o.order_id.replace(/^0+/, ''))}</b> ${esc(custName(o.customer))}, ${esc(o.product)}${o.location ? ` from ${esc(locName(o.location))}` : ''}</span>
       <span class="st ${esc(o.status)}">${o.status === 'LATE' ? `+${o.max_delay_weeks} wk` : 'short'}</span>
-      <small>${o.req_date ? `Requested ${esc(o.req_date)}` : `Week ${o.req_week}`}, ${fmt(o.order_qty)} ${esc(o.uom || 'units')}: ${fmt(o.confirmed_on_time)} on time, ${fmt(o.confirmed_late)} late, ${fmt(o.unconfirmed)} unconfirmed.${Number(o.revenue_at_risk_usd) ? ` ${money(o.revenue_at_risk_usd)} at risk.` : ''}${o.primary_constraint_object ? ` Limited by ${esc(o.primary_constraint_object)}.` : ''}${wasInBaseline(o)}</small>
+      <small>${o.req_date ? `Requested ${esc(o.req_date)}` : `Week ${o.req_week}`}, ${fmt(o.order_qty)} ${esc(o.uom || 'units')}: ${fmt(o.confirmed_on_time)} on time, ${fmt(o.confirmed_late)} late, ${fmt(o.unconfirmed)} unconfirmed.${Number(o.revenue_at_risk_usd) ? ` ${money(o.revenue_at_risk_usd)} at risk.` : ''}${o.primary_constraint_object ? ` Limited by ${esc(o.primary_constraint_object)}.` : ''}${wasInBaseline(o)}${orderAttrText(o)}</small>
     </button></li>`).join('');
   const moreBtn = shown < n ? `<li class="more"><button type="button" data-more>Show ${fmt(Math.min(PAGE, n - shown))} more</button></li>` : '';
   if (more) {
@@ -527,12 +1130,78 @@ async function loadOrders({ more = false } = {}) {
     $('orders').insertAdjacentHTML('beforeend', rows + moreBtn);
   } else {
     $('orders').innerHTML = rows ? rows + moreBtn
-      : `<li class="empty">${term || c ? 'No late orders match.' : 'Every order in this run is confirmed on time.'}</li>`;
+      : `<li class="empty">${term || c ? 'No late orders match.' : runFilter() ? 'Every order matching the filters is confirmed on time.' : 'Every order in this run is confirmed on time.'}</li>`;
   }
   $('orders').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-more')) { b.disabled = true; b.textContent = 'Loading…'; loadOrders({ more: true }); } else openOrder(b.dataset.id, b);
+  };
+}
+
+/** statistical forecast behind the demand (Base Version): picked algorithm, time-series property, model fit error */
+function forecastLine(g) {
+  const bits = [g.forecast_algorithm, g.ts_property, g.forecast_mape != null && `MAPE ${fmtH(g.forecast_mape)}%`].filter(Boolean);
+  return bits.length ? `<span class="fc">Forecast: ${esc(bits.join(' · '))}</span>` : '';
+}
+
+/** demand not covered in the run's date range (cached per run and range) */
+function rangeGapsOf(id) {
+  const f = runFilter(id);
+  const key = `${id}|${JSON.stringify(f)}`;
+  state.rangeGaps[key] ||= get(`/rangeGaps(scenario='${q(id)}'${rangeArgs(id)})`).then((d) => d.value).catch(() => []);
+  return state.rangeGaps[key];
+}
+
+/** Time-series run: product × customer demand over the horizon that the run does not cover, largest first */
+async function loadGaps({ more = false } = {}) {
+  const seq = more ? ordersSeq : ++ordersSeq;
+  const id = state.scenario;
+  const c = $('cust').value.replace(/'/g, "''");
+  const term = $('orderSearch').value.trim().toLowerCase().replace(/'/g, "''");
+  const f = `scenario eq '${id}' and uncovered_qty gt 0` + (c ? ` and customer eq '${c}'` : '') +
+    (term ? ` and (contains(tolower(product),'${term}') or contains(tolower(customer),'${term}'))` : '');
+  const skip = more ? $('orders').querySelectorAll('button[data-prod]').length : 0;
+  let d;
+  if (runFilter(id)) { // with a filter: calculated by the service from the weekly coverage, filtered and paged here
+    const cu = $('cust').value, t = $('orderSearch').value.trim().toLowerCase();
+    const all = (await rangeGapsOf(id)).filter((g) => (!cu || g.customer === cu) &&
+      (!t || String(g.product).toLowerCase().includes(t) || String(g.customer).toLowerCase().includes(t)));
+    d = { value: all.slice(skip, skip + PAGE), '@odata.count': all.length };
+  } else {
+    d = await get(`/CoverageGaps?$filter=${q(f)}&$orderby=uncovered_qty desc,product,customer&$top=${PAGE}&$skip=${skip}&$count=true`);
+  }
+  if (seq !== ordersSeq) return;
+  const n = d['@odata.count'] ?? skip + d.value.length;
+  const shown = skip + d.value.length;
+  $('ordersCount').textContent = `(${fmt(n)}${term ? ' matching' : ''} product × customer)` + (shown < n ? `, ${fmt(shown)} shown` : '');
+  const uom = 'EA'; // the unit the time-series key figures are read in (cds.requires.ibp.timeSeries.uom)
+  const rows = d.value.map((g) => `
+    <li><button type="button" data-prod="${esc(g.product)}" data-cust="${esc(g.customer)}">
+      <span><b>${esc(g.product)}</b> ${esc(custName(g.customer))}</span>
+      <span class="st SHORT">${fmtH(g.coverage_pct)}%</span>
+      <small>${fmt(g.uncovered_qty)} of ${fmt(g.demand_qty)} ${uom} not covered; short in ${g.weeks_short} week${g.weeks_short === 1 ? '' : 's'}${g.first_short_week_date ? `, first in ${esc(cwLabel(g.first_short_week_date))}` : ''}.${forecastLine(g)}</small>
+    </button></li>`).join('');
+  const moreBtn = shown < n ? `<li class="more"><button type="button" data-more>Show ${fmt(Math.min(PAGE, n - shown))} more</button></li>` : '';
+  if (more) {
+    $('orders').querySelector('.more')?.remove();
+    $('orders').insertAdjacentHTML('beforeend', rows + moreBtn);
+  } else {
+    $('orders').innerHTML = rows ? rows + moreBtn
+      : `<li class="empty">${term || c ? 'Nothing matches.' : runFilter(id) ? 'All consensus demand matching the filters is covered.' : 'All consensus demand is covered in this run.'}</li>`;
+  }
+  $('orders').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-more')) { b.disabled = true; b.textContent = 'Loading…'; loadGaps({ more: true }); return; }
+    markCurrent(b);
+    setSubject({ product: b.dataset.prod, customer: b.dataset.cust, label: `${b.dataset.prod} / ${custName(b.dataset.cust)}` });
+    // a product's explanation replaces any capacity trace or pegging trace shown for an earlier selection
+    capSeq++;
+    $('capTrace').hidden = true;
+    $('trace').hidden = true;
+    explain(`/explainCoverage(scenario='${q(id)}',product='${q(b.dataset.prod)}',customer='${q(b.dataset.cust)}',narrate=true${rangeArgs(id)})`, null,
+      `Explaining ${b.dataset.prod} for ${b.dataset.cust}`);
   };
 }
 
@@ -545,11 +1214,339 @@ function wasInBaseline(o) {
   return ` <span class="was">In ${esc(base?.name || 'baseline')}: ${esc(was)}.</span>`;
 }
 
-async function openOrder(id, btn) {
-  [...$('orders').querySelectorAll('button')].forEach((x) => x.removeAttribute('aria-current'));
-  btn?.setAttribute('aria-current', 'true');
-  state.order = id;
+/**
+ * Capacity constraints of the run: resources by peak weekly load (IBP capacity key figures), those reaching 100% first.
+ * Peaks and weeks at or over 100% are counted by the service over all weeks. Units: H = hours (work centers),
+ * CAP = the resource's own capacity unit (time-series runs), EA etc. = supplier capacity in pieces. Click explains it.
+ */
+const capUnit = (u) => (u === 'H' ? 'h' : u === 'CAP' ? 'capacity units' : u || '');
+async function loadCapacity(id) {
+  // work centers (hours, or capacity units in time series) first, then supplier capacities (pieces), each by peak load
+  // product filter: only resources that make one of the products or one of their components
+  const pf = runFilter(id)?.product;
+  let resF = '';
+  if (pf) {
+    const pl = pf.map(qs).join(',');
+    const res = (await get(`/CapacityDrivers?$apply=${q(`filter(scenario eq '${id}' and (product in (${pl}) or component in (${pl})))/groupby((resource))`)}`).catch(() => ({ value: [] }))).value.map((x) => x.resource);
+    if (state.scenario !== id) return;
+    resF = ` and resource in (${res.length ? res.map(qs).join(',') : "''"})`;
+  }
+  const peaks = (unitFilter, n) => get(`/CapacityLoad?$apply=${q(`filter(scenario eq '${id}' and ${unitFilter}${capF(id)}${resF})/groupby((resource),aggregate(utilization_pct with max as peak))`)}&$orderby=peak desc&$top=${n}`)
+    .catch(() => ({ value: [] }));
+  const [work, supplier] = await Promise.all([peaks("(unit eq 'H' or unit eq 'CAP')", 10), peaks("unit ne 'H' and unit ne 'CAP'", 5)]);
+  if (state.scenario !== id) return;
+  const ids = [...work.value, ...supplier.value].filter((r) => Number(r.peak) > 0).map((r) => r.resource);
+  const inList = ids.map((r) => `'${r.replace(/'/g, "''")}'`).join(',');
+  const [rows, over] = ids.length ? await Promise.all([
+    get(`/CapacityLoad?$filter=${q(`scenario eq '${id}' and resource in (${inList})${byWeekF(id)}`)}&$orderby=utilization_pct desc,week&$top=1000`),
+    get(`/CapacityLoad?$apply=${q(`filter(scenario eq '${id}' and utilization_pct ge 100${capF(id)}${resF})/groupby((resource),aggregate($count as weeks))`)}`),
+  ]).catch(() => [{ value: [] }, { value: [] }]) : [{ value: [] }, { value: [] }];
+  if (state.scenario !== id) return;
+  const weeksOver = Object.fromEntries(over.value.map((r) => [r.resource, Number(r.weeks)]));
+  const peakRow = new Map();
+  for (const c of rows.value) if (!peakRow.has(c.resource)) peakRow.set(c.resource, c); // first row per resource = its peak week
+  const list = ids.map((r) => peakRow.get(r)).filter(Boolean);
+  const isSupplier = (r) => r.unit !== 'H' && r.unit !== 'CAP';
+  const binding = list.filter((r) => Number(r.utilization_pct) >= 100).length;
+  $('tabCap').hidden = !list.length; // no capacity data: only the orders / demand tab
+  if (!list.length) selectTab('orders');
+  $('capCount').textContent = list.length ? `(${binding ? `${binding} at 100%` : 'none at 100%'})` : '';
+  $('capList').innerHTML = list.map((r, i) => {
+    const pct = Number(r.utilization_pct);
+    const head = isSupplier(r) && !isSupplier(list[i - 1] || {}) ? '<li class="cap-sub">Supplier capacities</li>' : '';
+    const n = weeksOver[r.resource] || 0;
+    return `${head}<li><button type="button" data-res="${esc(r.resource)}">
+      <span><b>${esc(r.resource)}</b>${isSupplier(r) ? ' <span class="kind">supplier capacity</span>' : ''}${r.location ? ` at ${esc(locName(r.location))}` : ''}</span>
+      <span class="st ${pct > 100 ? 'over' : pct >= 100 ? 'full' : ''}">${fmtH(pct)}%</span>
+      <small>Peak in ${esc(cwLabel(r.week_date))}: ${fmtH(r.constrained_load_hours)} of ${fmtH(r.available_hours)} ${esc(capUnit(r.unit))}${n ? `; at or over 100% in ${n} week${n === 1 ? '' : 's'}` : ''}.</small>
+    </button></li>`;
+  }).join('');
+  $('capList').onclick = (e) => {
+    const b = e.target.closest('button[data-res]');
+    if (!b) return;
+    markCurrent(b);
+    setSubject({ resource: b.dataset.res, label: `resource ${b.dataset.res}` }); // typed questions are now about this resource
+    showCapTrace(id, b.dataset.res, list.find((r) => r.resource === b.dataset.res));
+    explain(`/explainCapacity(scenario='${q(id)}',resource='${q(b.dataset.res)}',narrate=true${rangeArgs(id)})`, null, `Explaining resource ${b.dataset.res}`);
+  };
+}
+
+/**
+ * Capacity trace of a resource: its load against capacity per week (bars), and for a selected week (default: the most
+ * loaded) what makes up the load: the sales orders its production orders are pegged to (order-based runs) or the
+ * products produced on it (time series). Stored for resources at or above 95% load in some week.
+ */
+let capSeq = 0;
+async function showCapTrace(id, resource, peak) {
+  const seq = ++capSeq;
   $('trace').hidden = true;
+  state.order = null;
+  const weeks = (await get(`/CapacityLoad?$filter=${q(`scenario eq '${id}' and resource eq '${resource.replace(/'/g, "''")}'${byWeekF(id)}`)}&$orderby=week&$top=1000`).catch(() => ({ value: [] }))).value;
+  if (seq !== capSeq || state.scenario !== id || !weeks.length) return;
+  const ts = runOf(id)?.plan_type === 'TS';
+  const unit = capUnit(weeks[0].unit);
+  // one bar per period of the date filter's time level (weeks added up), or per week
+  const level = capLevel(id);
+  const byKey = new Map();
+  for (const w of weeks) {
+    const key = bucketOf(level, w.week_date);
+    const b = byKey.get(key) || byKey.set(key, { key, weeks: [], unit: w.unit, location: w.location, available_hours: 0, constrained_load_hours: 0, scrap_hours: 0 }).get(key);
+    b.weeks.push(w.week_date);
+    b.available_hours += Number(w.available_hours);
+    b.constrained_load_hours += Number(w.constrained_load_hours);
+    b.scrap_hours += Number(w.scrap_hours || 0);
+  }
+  const buckets = [...byKey.values()].map((b) => ({ ...b, utilization_pct: b.available_hours ? Math.round((1000 * b.constrained_load_hours) / b.available_hours) / 10 : 0 }));
+  const word = level === 'week' ? 'week' : level;
+  $('capTraceHead').textContent = `Capacity trace: ${resource}${weeks[0].location ? ` at ${locName(weeks[0].location)}` : ''}`;
+  $('capTraceNote').textContent = `Load against capacity per ${word} (red over 100%, amber at 100%). Pick a ${word} to see ${ts ? 'which products are produced on it' : 'which sales orders its production serves'}.`;
+  $('capWeeks').innerHTML = buckets.map((w) => {
+    const pct = Number(w.utilization_pct);
+    const label = `${bucketText(level, w.key)}${level === 'week' ? '' : ` (${w.weeks.length} weeks)`}`;
+    return `<button type="button" data-week="${esc(w.key)}" class="${pct > 100 ? 'over' : pct >= 100 ? 'full' : ''}" style="height:${Math.max(2, Math.min(100, (pct / 150) * 100))}%"
+      title="${esc(label)}: ${fmtH(w.constrained_load_hours)} of ${fmtH(w.available_hours)} ${esc(unit)} (${fmtH(pct)}%)" aria-label="${esc(label)}, ${fmtH(pct)}%"></button>`;
+  }).join('');
+  $('capWeeks').dataset.level = level;
+  // periods: wider apart, each labelled with its name and load
+  $('capWeeks').classList.toggle('periods', level !== 'week');
+  $('capWeekLabels').hidden = level === 'week';
+  $('capWeekLabels').innerHTML = level === 'week' ? '' : buckets.map((w) => `<span><b>${esc(bucketText(level, w.key))}</b>${fmtH(w.utilization_pct)}%</span>`).join('');
+  $('capWeeks').onclick = (e) => { const b = e.target.closest('button[data-week]'); if (b) showCapWeek(id, resource, buckets.find((w) => w.key === b.dataset.week), ts, level); };
+  $('capTrace').hidden = false;
+  // the period of the resource's peak week, otherwise the most loaded period
+  const top = (peak && buckets.find((b) => b.weeks.includes(peak.week_date))) || [...buckets].sort((a, b) => b.utilization_pct - a.utilization_pct)[0];
+  showCapWeek(id, resource, top, ts, level);
+}
+
+async function showCapWeek(id, resource, w, ts, level = 'week') {
+  const seq = capSeq;
+  $('capWeeks').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.week === w.key));
+  const unit = capUnit(w.unit);
+  const over = Number(w.constrained_load_hours) - Number(w.available_hours);
+  const period = level === 'week' ? 'week' : level; // "this week" / "this month" …
+  $('capWeekHead').textContent = `${bucketText(level, w.key)}${level === 'week' ? '' : ` (${w.weeks.length} weeks)`}: ${fmtH(w.constrained_load_hours)} of ${fmtH(w.available_hours)} ${unit} (${fmtH(w.utilization_pct)}%)` +
+    (over > 0.005 ? `, ${fmtH(over)} ${unit} over` : '') + (Number(w.scrap_hours) ? `; incl. ${fmtH(w.scrap_hours)} ${unit} assembly scrap` : '');
+  const res = resource.replace(/'/g, "''");
+  // the week's rows (one per sales order and production order), read in pages: the service returns at most 1,000 at once
+  const d = [];
+  for (let skip = 0; ; skip += 1000) {
+    const page = (await get(`/CapacityDrivers?$filter=${q(`scenario eq '${id}' and resource eq '${res}' and week_date in (${w.weeks.join(',')})`)}&$orderby=hours desc,driver_id&$top=1000&$skip=${skip}`).catch(() => ({ value: [] }))).value;
+    d.push(...page);
+    if (page.length < 1000) break;
+  }
+  if (seq !== capSeq) return;
+  // per sales order of the week and component: the sales order units its production on this resource covers, per week
+  // (all weeks, also outside the date range), to name the weeks with the rest
+  state.capParts = {};
+  const ids = [...new Set(d.filter((x) => x.kind === 'ORDER').map((x) => x.order_id))];
+  for (let i = 0; i < ids.length; i += 40) {
+    const inList = ids.slice(i, i + 40).map((o) => `'${o}'`).join(',');
+    const parts = (await get(`/CapacityDrivers?$apply=${q(`filter(scenario eq '${id}' and resource eq '${res}' and order_id in (${inList}))/groupby((order_id,component,week_date),aggregate(order_units with sum as ou))`)}`).catch(() => ({ value: [] }))).value;
+    for (const x of parts) (state.capParts[`${x.order_id}|${x.component || ''}`] ||= new Map()).set(x.week_date, Number(x.ou || 0));
+  }
+  if (seq !== capSeq) return;
+  if (!d.length) {
+    $('capWeekSplit').textContent = Number(w.utilization_pct) > 0 ? 'No breakdown for this resource (stored for resources at 95% load or more).' : `No load this ${period}.`;
+    $('capDrivers').innerHTML = '';
+    return;
+  }
+  const total = d.reduce((s, x) => s + Number(x.hours), 0);
+  const totalUnits = d.reduce((s, x) => s + Number(x.units), 0); // all in the products' base unit (EA)
+  // product filter: only the selected products' rows (as ordered product or as the component made here); the other
+  // products' load is one line, so that the rows still add up to the period's load
+  const pf = runFilter(id)?.product;
+  const isP = (x) => !pf || pf.includes(x.product) || pf.includes(x.component);
+  const otherH = pf ? d.filter((x) => !isP(x)).reduce((s, x) => s + Number(x.hours), 0) : 0;
+  const otherRow = (cols, h) => `<tr class="so"><td colspan="${cols}"><em>Other products</em></td><td class="num">${fmtH(h)}</td></tr>`;
+  if (ts) {
+    // per product and location, added up over the period's weeks; by product (ascending), like the sales orders
+    const prods = [...d.filter(isP).reduce((m, x) => {
+      const k = `${x.product}|${x.location}`;
+      const p = m.get(k) || m.set(k, { product: x.product, location: x.location, units: 0, hours: 0, secs: x.seconds_per_unit }).get(k);
+      p.units += Number(x.units); p.hours += Number(x.hours);
+      return m;
+    }, new Map()).values()].sort((a, b) => String(a.product).localeCompare(String(b.product)) || String(a.location).localeCompare(String(b.location)));
+    const tsShown = splitRound([...prods.map((x) => x.hours), ...(otherH ? [otherH] : [])], total); // rounded so that the rows add up to the total
+    $('capWeekSplit').textContent = `${prods.length} product${prods.length === 1 ? '' : 's'} produced on it this ${period}; their hours add up to ${fmtH(total)} ${unit}.`;
+    $('capDrivers').innerHTML = `<thead><tr><th>Product</th><th>Location</th>` +
+      `<th class="num" title="Time per unit on this resource, from IBP's production resource master data (SBPPRODUCTIONRESOURCE)">Time per unit (s)</th>` +
+      `<th class="num">Units produced</th><th class="num">Load (${esc(unit)})</th></tr></thead><tbody>` +
+      prods.map((x, i) => `<tr><td>${esc(x.product)}</td><td>${esc(locName(x.location))}</td><td class="num">${x.secs != null ? fmtH(x.secs) : ''}</td><td class="num">${fmt(x.units)}</td><td class="num">${fmtH(tsShown[i])}</td></tr>`).join('') +
+      (otherH ? otherRow(4, tsShown[prods.length]) : '') +
+      `</tbody><tfoot><tr><td colspan="3"><b>Total load this ${period}</b></td><td class="num"><b>${fmt(totalUnits)}</b></td><td class="num"><b>${fmtH(tsShown.reduce((a, v) => a + v, 0))}</b></td></tr></tfoot>`;
+    return;
+  }
+  /*
+   * Order-based: like the pegging trace, the sales orders that the week's production serves (open forecast and
+   * production not pegged to any order too), each opening to the production orders behind it. Hours are rounded so
+   * that a sales order's production orders add up to its load, and the sales orders to the week's load.
+   */
+  const groups = new Map();
+  for (const x of d.filter(isP)) {
+    const key = x.kind === 'ORDER' ? `O|${x.order_id}` : x.kind === 'FORECAST' ? `F|${x.product}|${x.location}` : `U|${x.component || x.product}`;
+    const g = groups.get(key) || groups.set(key, { kind: x.kind, head: x, rows: [], hours: 0, units: 0, comp: {} }).get(key);
+    g.rows.push(x);
+    g.hours += Number(x.hours);
+    g.units += Number(x.units);
+    // sales order units this week's production covers, per component made on the resource (null: loaded by an older version)
+    const c = x.component || '';
+    g.comp[c] = x.order_units == null || g.comp[c] === null ? null : (g.comp[c] || 0) + Number(x.order_units);
+  }
+  // sales orders by number (ascending), then open forecast, then production not pegged to any order (largest first)
+  const kindRank = { ORDER: 0, FORECAST: 1, UNPEGGED: 2 };
+  const list = [...groups.values()].sort((a, b) => kindRank[a.kind] - kindRank[b.kind] ||
+    (a.kind === 'ORDER' ? String(a.head.order_id).localeCompare(String(b.head.order_id), undefined, { numeric: true }) : b.hours - a.hours));
+  // load IBP books on the resource that no production order in the run's scope explains (e.g. a product outside it)
+  const weekLoad = Number(w.constrained_load_hours);
+  const untraced = weekLoad - total > 0.05 ? weekLoad - total : 0;
+  const shown = splitRound([...list.map((g) => g.hours), ...(otherH ? [otherH] : []), ...(untraced ? [untraced] : [])], untraced ? weekLoad : total);
+  const orders = list.filter((g) => g.kind === 'ORDER');
+  const byCust = {};
+  for (const g of list) {
+    const k = g.kind === 'ORDER' ? custName(g.head.customer) : g.kind === 'FORECAST' ? 'forecast demand' : 'not pegged';
+    byCust[k] = (byCust[k] || 0) + g.hours;
+  }
+  const notPlannedHere = orders.filter((g) => g.head.status === 'NOTPLANNED').length;
+  const changedHere = orders.filter((g) => g.head.status === 'CHANGED').length;
+  const planned = orders.length - notPlannedHere - changedHere;
+  $('capWeekSplit').textContent = `${planned} sales order${planned === 1 ? '' : 's'} (${orders.filter((g) => g.head.status === 'LATE' || g.head.status === 'SHORT').length} late or short)` +
+    (notPlannedHere ? `, ${notPlannedHere} not planned by IBP yet` : '') + (changedHere ? `, ${changedHere} changed in S/4 after the run` : '') + '. By customer: ' +
+    Object.entries(byCust).sort((a, b) => b[1] - a[1]).map(([k, h]) => `${k} ${fmtH(h)} ${unit}`).join(' · ') + '.' +
+    (SHOW_PRODUCTION_ORDERS ? ' Open a sales order (▸) to see its planned orders.' : '');
+  const shortDay = (x) => (x ? dayLabel(x).replace(/ \d{4}$/, '') : '');
+  // time per unit on the resource (PDS); a sales order with components of different times shows each, e.g. "72 / 90"
+  // in component order, like the "x of y" lines of the quantity column
+  const secs = (rows) => [...new Map([...rows].filter((r) => r.seconds_per_unit != null)
+    .sort((a, b) => String(a.component || '').localeCompare(String(b.component || '')))
+    .map((r) => [r.component || '', fmtH(r.seconds_per_unit)])).values()].join(' / ');
+  // sales order qty: the order's quantity, or per component made here "x of y" when this week's production covers only
+  // part of the order (sales order units: without the BOM quantity and the scrap of the levels above), and below it
+  // exactly where the rest comes from: other weeks on this resource, stock, earlier production, … (rest_of_order)
+  const REST = {
+    BEFORE_RUN: () => 'produced before this run\'s first week',
+    OTHER_RESOURCE: () => 'made on another resource',
+    OUT_OF_SCOPE: () => 'produced outside the run\'s scope',
+    STOCK: (r) => `from stock of ${r[1]} at ${locName(r[2])}`,
+    PURCHASE: (r) => `bought (${r[1]})`,
+    TRANSFER: (r) => `transferred in (${r[1]} to ${locName(r[2])})`,
+    SUBCONTRACT: (r) => `subcontracted (${r[1]})`,
+    WITHOUT_COMPONENT: (r) => `${r[1]} made without this component`,
+    NOT_TRACED: () => 'not traced (pegging trace limit)',
+  };
+  const restText = (comp, rest) => {
+    let info;
+    try { info = JSON.parse(rest || 'null'); } catch { info = null; }
+    // the other periods (weeks, or months / quarters / years of the date filter) with the rest on this resource
+    const per = new Map();
+    for (const [wk, u] of state.capParts?.[`${g0.order_id}|${comp}`] || new Map()) {
+      const k = bucketOf(level, wk);
+      if (k !== w.key) per.set(k, (per.get(k) || 0) + u);
+    }
+    const weeks = [...per].filter(([, u]) => Math.round(u) > 0).sort((a, b) => a[0].localeCompare(b[0]));
+    // up to 4 periods by name, the others summed up
+    const shownWeeks = weeks.slice(0, 4).map(([k, u]) => `${fmt(u)} in ${bucketText(level, k)}`);
+    if (weeks.length > 4) shownWeeks.push(`${fmt(weeks.slice(4).reduce((s, [, u]) => s + u, 0))} in ${weeks.length - 4} more ${period}${weeks.length === 5 ? '' : 's'} up to ${bucketText(level, weeks.at(-1)[0])}`);
+    const other = (info?.r || []).map((r) => `${fmt(r[3])} ${r[0] === 'NOT_COVERED'
+      ? (info.np ? 'not planned by IBP yet (order changed after the run)' : info.ch ? 'not covered by the run (order changed in S/4 after it)' : `not covered (${r[1]} at ${locName(r[2])})`)
+      : (REST[r[0]] || (() => r[0].toLowerCase()))(r)}`);
+    return [...shownWeeks, ...other].join(' · ');
+  };
+  let g0 = null;
+  const soQty = (g) => {
+    g0 = g.head;
+    const oq = Math.round(Number(g.head.order_qty));
+    const comps = Object.entries(g.comp);
+    if (!comps.length || comps.some(([, v]) => v == null)) return fmt(oq); // loaded by an older app version
+    if (comps.every(([, v]) => Math.round(v) >= oq)) return fmt(oq);
+    return comps.sort((a, b) => a[0].localeCompare(b[0])).map(([c, v]) => { // same order as the production orders below
+      const x = Math.min(Math.round(v), oq);
+      const rest = x < oq ? restText(c, g.rows.find((r) => (r.component || '') === c)?.rest_of_order) : '';
+      return `<span class="comp-qty" title="${esc(c)} made this ${period} covers ${fmt(x)} of the ${fmt(oq)} ordered">${fmt(x)} of ${fmt(oq)}</span>` +
+        (rest ? `<small class="part">rest: ${esc(rest)}</small>` : '');
+    }).join('');
+  };
+  const rows = list.map((g, i) => {
+    const x = g.head;
+    const tog = SHOW_PRODUCTION_ORDERS ? `<button type="button" class="tog" data-tog="${i}" aria-expanded="false" title="Show the planned orders">▸</button>` : '';
+    const head = g.kind === 'ORDER'
+      ? `<tr class="so"><td>${tog}${x.status === 'NOTPLANNED' || x.status === 'CHANGED'
+          // not in the order list (not planned by IBP yet / changed in S/4 after the run): no explanation to open, just the number
+          ? `<span title="${x.status === 'CHANGED' ? `Changed in S/4 after the planning run${runOf(id)?.run_finished_at ? ` of ${esc(when(runOf(id).run_finished_at))}` : ''}: shown as the run planned it (its confirmations), without the changed dates, until the next run.`
+            : `Not planned by IBP yet: changed after the planning run${runOf(id)?.run_finished_at ? ` of ${esc(when(runOf(id).run_finished_at))}` : ''}. Its share of this production is the app's reconstruction until IBP plans it.`}">${esc(String(x.order_id).replace(/^0+/, ''))}</span>`
+          : `<span class="link" data-order="${esc(x.order_id)}" data-status="${esc(x.status || '')}">${esc(String(x.order_id).replace(/^0+/, ''))}</span>`}</td><td>${esc(custName(x.customer))}</td><td>${esc(x.product)}</td><td>${esc(x.req_date || '')}${x.status === 'NOTPLANNED'
+          ? ` <span class="st np">not planned by IBP yet</span>`
+          : x.status === 'CHANGED' ? ` <span class="st np">changed in S/4 after the run</span>`
+          : x.status && x.status !== 'ON_TIME' ? ` <span class="st ${esc(x.status)}">${x.status === 'LATE' ? 'late' : 'short'}</span>` : ''}</td><td class="num">${secs(g.rows)}</td><td class="num">${soQty(g)}</td><td class="num">${fmtH(shown[i])}</td></tr>`
+      : g.kind === 'FORECAST'
+      ? `<tr class="so"><td colspan="2">${tog}<em>Forecast demand</em> at ${esc(locName(x.location))}</td><td>${esc(x.product)}</td><td>${x.req_date ? `from ${esc(cwLabel(x.req_date))}` : ''}</td><td class="num">${secs(g.rows)}</td><td class="num">${fmt(g.units)}</td><td class="num">${fmtH(shown[i])}</td></tr>`
+      : `<tr class="so"><td colspan="2">${tog}<em>Not pegged to a sales order or forecast</em></td><td>${esc(x.component || x.product)}</td><td></td><td class="num">${secs(g.rows)}</td><td class="num">${fmt(g.units)}</td><td class="num">${fmtH(shown[i])}</td></tr>`;
+    // its production orders: the share of each that serves this sales order, and the load of that share
+    // by product (component), then production order number, whatever the receipt date
+    const pos = [...g.rows].sort((a, b) => String(a.component || a.product).localeCompare(String(b.component || b.product)) ||
+      String(a.production_orders || '').localeCompare(String(b.production_orders || ''), undefined, { numeric: true }));
+    const poShown = splitRound(pos.map((p) => Number(p.hours)), shown[i]);
+    // their quantities in whole units, rounded so that per component they add up to the component's total
+    const poQty = new Map();
+    for (const c of [...new Set(pos.map((p) => p.component || p.product))]) {
+      const ps = pos.filter((p) => (p.component || p.product) === c);
+      splitRound(ps.map((p) => Number(p.ordered_units)), ps.reduce((sum, p) => sum + Number(p.ordered_units), 0), 0).forEach((v, k) => poQty.set(ps[k], v));
+    }
+    if (!SHOW_PRODUCTION_ORDERS) return head;
+    return head + pos.map((p, k) => `<tr class="po" data-parent="${i}" hidden><td>Planned order ${esc(p.production_orders || '')}</td><td>${esc(p.component || p.product)}</td><td></td>` +
+      `<td>${p.receipt_date ? `receipt ${esc(shortDay(p.receipt_date))}` : ''}</td><td class="num">${secs([p])}</td>` +
+      `<td class="num" title="Quantity of this planned order (incl. assembly scrap) that serves this line, of its whole ordered quantity">${fmt(poQty.get(p))}${p.po_qty != null ? ` of ${fmt(p.po_qty)}` : ''}</td><td class="num">${fmtH(poShown[k])}</td></tr>`).join('');
+  }).join('') + (otherH ? otherRow(6, shown[list.length]) : '') +
+    (untraced ? `<tr class="so"><td colspan="6"><em>Load not traced to an order</em> (production outside the run's scope)</td><td class="num">${fmtH(shown.at(-1))}</td></tr>` : '');
+  $('capDrivers').innerHTML = `<thead><tr><th>Sales order</th><th>Customer</th><th>Product</th><th>Requested</th><th class="num" title="Time per unit on this resource, from IBP's production data structure (applied to the ordered quantity incl. assembly scrap)">Time per unit (s)</th>` +
+    `<th class="num" title="Sales order: its quantity. Planned order: the quantity serving this line, of the order's whole ordered quantity (incl. assembly scrap)">Qty</th>` +
+    `<th class="num" title="Includes assembly scrap and rounding of the planned orders, as IBP's capacity consumption does">Load (${esc(unit)})</th></tr></thead><tbody>${rows}</tbody>` +
+    `<tfoot><tr><td colspan="6"><b>Total load this ${period}</b></td><td class="num"><b>${fmtH(shown.reduce((s, v) => s + v, 0))}</b></td></tr></tfoot>`;
+  $('capDrivers').onclick = (e) => {
+    // ▸ opens / closes a sales order's production orders
+    const t = e.target.closest('button[data-tog]');
+    if (t) {
+      const open = t.getAttribute('aria-expanded') !== 'true';
+      t.setAttribute('aria-expanded', open);
+      t.textContent = open ? '▾' : '▸';
+      $('capDrivers').querySelectorAll(`tr.po[data-parent="${t.dataset.tog}"]`).forEach((r) => { r.hidden = !open; });
+      return;
+    }
+    // a sales order: its explanation (late / short ones also get their pegging trace)
+    const c = e.target.closest('[data-order]');
+    if (!c) return;
+    if (c.dataset.status && c.dataset.status !== 'ON_TIME') return openOrder(c.dataset.order);
+    setSubject({ orderId: c.dataset.order, label: `sales order ${c.dataset.order.replace(/^0+/, '')}` });
+    explain(`/explainOrder(scenario='${q(id)}',orderId='${q(c.dataset.order)}',narrate=true)`, null, `Explaining order ${c.dataset.order.replace(/^0+/, '')}`);
+  };
+}
+
+/**
+ * Capacity trace: show the production orders behind each sales order (▸). On: the assignment comes from IBP's own
+ * detailed pegging (as in Analyze Supply Usage). Set to false to hide the drill-down.
+ */
+const SHOW_PRODUCTION_ORDERS = true;
+
+/**
+ * Rounds values to `dp` decimals so that they add up to `total` rounded the same way (largest remainder): the rows of
+ * a table then add up to its total as shown.
+ */
+function splitRound(values, total, dp = 1) {
+  const f = 10 ** dp;
+  const raw = values.map((v) => Number(v) * f);
+  const out = raw.map(Math.floor);
+  let rest = Math.round(Number(total) * f) - out.reduce((s, v) => s + v, 0);
+  const byRemainder = raw.map((v, i) => [v - out[i], i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; rest > 0 && byRemainder.length; k = (k + 1) % byRemainder.length, rest--) out[byRemainder[k][1]]++;
+  for (let k = byRemainder.length - 1; rest < 0 && byRemainder.length; k = (k - 1 + byRemainder.length) % byRemainder.length, rest++) out[byRemainder[k][1]]--;
+  return out.map((v) => v / f);
+}
+
+async function openOrder(id, btn) {
+  markCurrent(btn);
+  state.order = id;
+  setSubject({ orderId: id, label: `sales order ${id.replace(/^0+/, '')}` });
+  $('trace').hidden = true;
+  $('capTrace').hidden = true;
   // the trace comes straight from the data: show it while the agent is still writing the explanation
   const tree = get(`/peggingTree(scenario='${q(state.scenario)}',orderId='${q(id)}')`).then((t) => {
     if (state.order !== id) return; // another order was clicked meanwhile
@@ -562,12 +1559,39 @@ async function openOrder(id, btn) {
   ]);
 }
 
-async function ask(question) {
+/**
+ * The order or product × customer clicked last: typed questions are about it (shown as "About: …" under the question
+ * box), unless they name another one. × or another run clears it. null = the whole run.
+ */
+/** highlights the clicked order / demand / capacity row; one row at a time across both tabs (none: btn null) */
+function markCurrent(btn) {
+  for (const x of document.querySelectorAll('#orders button[aria-current], #capList button[aria-current]')) x.removeAttribute('aria-current');
+  btn?.setAttribute('aria-current', 'true');
+}
+
+/** empties the question box: a typed question belongs to the area, run and item it was typed for */
+function clearQuestion() { $('q').value = ''; }
+
+/** the item typed questions are about; choosing another one (or another area / run) also empties the question box */
+function setSubject(subject, { keepQuestion = false } = {}) {
+  if (!keepQuestion) clearQuestion();
+  state.subject = subject;
+  $('about').hidden = !subject;
+  $('aboutText').textContent = subject?.label || '';
+}
+
+/**
+ * flag for the agent: T = typed and sent with Explain, B = a suggested question clicked. Typed questions carry the
+ * selected order / product / resource so the service and the agent know what "this order" or "this product" is.
+ */
+async function ask(question, flag = 'B') {
   if (!question.trim()) return;
   const btn = $('askForm').querySelector('button');
   btn.disabled = true;
+  const s = flag === 'T' ? state.subject : null; // suggested questions (Summarise this planning run, …) are about the run
   try {
-    await explain(null, () => post('/ask', { scenario: state.scenario, question }),
+    await explain(null, () => post('/ask', { scenario: state.scenario, question, flag,
+      ...(s ? { orderId: s.orderId || null, product: s.product || null, customer: s.customer || null, resource: s.resource || null } : {}), ...rangeBody() }),
       `Answering “${question.length > 60 ? question.slice(0, 57) + '…' : question}”`);
   } finally { btn.disabled = false; }
 }
@@ -578,11 +1602,11 @@ let thinkingTimer = null;
 let focusBeforeBusy = null;
 /** page behind the overlay: no clicks, typing or keyboard focus while the AI narrative loads */
 const pageParts = () => [...document.body.children].filter((el) => el.id !== 'thinking' && el.tagName !== 'SCRIPT');
-function showThinking(label, what = 'analysing planning data and asking the AI agent…', kind = 'ai') {
+function showThinking(label, what = 'analysing planning data and asking the AI agent', kind = 'ai') {
   const started = Date.now();
   $('thinking').dataset.kind = kind;
   clearInterval(thinkingTimer);
-  $('thinkingWhat').textContent = `${label}: ${what}`;
+  $('thinkingWhat').textContent = what ? `${label}: ${what}` : label;
   $('thinkingSecs').textContent = '0 s';
   if ($('thinking').hidden && document.activeElement !== $('thinkingCancel')) focusBeforeBusy = document.activeElement;
   pageParts().forEach((el) => { el.inert = true; el.setAttribute('aria-hidden', 'true'); });
@@ -602,6 +1626,7 @@ function hideThinking() {
 /** a pending explanation no longer applies (other area / run): its answer is dropped when it arrives */
 function cancelExplain() {
   explainSeq++;
+  clearInterval(aiTimer);
   hideThinking();
   $('askForm').querySelector('button').disabled = false; // a cancelled question may be asked again right away
   $('answer').classList.remove('busy');
@@ -612,12 +1637,36 @@ function cancelByUser() {
   $('answer').innerHTML = '<p class="empty">Stopped waiting for the AI answer. Select the run or order again, or ask a question, to retry.</p>';
 }
 
+/**
+ * While the AI agent works, the explanation area says what it is preparing (the run's summary, or the selected order,
+ * product or resource), with a timer and Cancel; the rest of the page stays usable. The answer replaces it.
+ */
+let aiTimer = null;
+function showAiLoading(label) {
+  const what = /^Explaining planning run /.test(label)
+    ? `The AI agent is writing the summary of ${label.replace(/^Explaining planning run /, '')}.`
+    : /^Answering /.test(label)
+      ? `The AI agent is answering ${label.replace(/^Answering /, '')}${state.subject ? ` about ${state.subject.label}` : ''}.`
+      : `The AI agent is explaining your selection: ${label.replace(/^Explaining /, '')}.`;
+  $('answer').innerHTML = `<div class="ai-loading" role="status">
+    <span class="spinner" aria-hidden="true"></span>
+    <div><p class="what">${esc(what)}</p>
+      <p class="hint">It looks at the planning figures and IBP; this usually takes 30–60 seconds. You can keep working meanwhile: the answer appears here.</p>
+      <p class="secs" id="aiSecs">0 s</p></div>
+    <button type="button" id="aiCancel">Cancel</button></div>`;
+  $('aiCancel').onclick = cancelByUser;
+  const started = Date.now();
+  clearInterval(aiTimer);
+  aiTimer = setInterval(() => { const s = $('aiSecs'); if (s) s.textContent = `${Math.round((Date.now() - started) / 1000)} s`; }, 1000);
+}
+
 async function explain(path, call, label = 'Explaining') {
   const a = $('answer');
   const seq = ++explainSeq; // only the latest request may render: agent answers arrive out of order
   a.classList.add('busy');
   a.setAttribute('aria-busy', 'true');
-  showThinking(label);
+  if ($('thinking').dataset.kind !== 'sync') hideThinking(); // the page is not blocked while the agent works
+  showAiLoading(label);
   try {
     const d = call ? await call() : await get(path);
     if (seq !== explainSeq) return;
@@ -637,28 +1686,30 @@ async function explain(path, call, label = 'Explaining') {
     a.innerHTML = `<h2>Could not explain this</h2><p>${esc(e.message)}. Check the order number, product or resource ID and try again.</p>`;
   } finally {
     if (seq === explainSeq) {
+      clearInterval(aiTimer);
       a.classList.remove('busy');
       a.removeAttribute('aria-busy');
-      hideThinking();
     }
   }
 }
 
 const daysLate = (n) => Math.round((Date.parse(n.supply_date) - Date.parse(n.need_date)) / 864e5);
-// IBP document codes in plain words
+// IBP document codes in plain words; all in-house production in IBP is shown as a planned order
 const DOC = {
   STO_ITM: 'Stock transport order', STR_ITM: 'Stock transfer requisition', PO_ITM: 'Purchase order', PR_ITM: 'Purchase requisition',
-  SPO_ITM: 'Subcontracting order', SPR_ITM: 'Subcontracting requisition', INHPLANORD: 'Planned production order',
+  SPO_ITM: 'Subcontracting order', SPR_ITM: 'Subcontracting requisition', INHPLANORD: 'Planned order', PRODORD: 'Planned order',
 };
 function supplyLabel(n) {
   if (n.supply_type === 'NOT_COVERED') return 'No planned receipt';
   if (n.supply_type === 'STOCK') return 'Stock on hand';
   const [code, num] = String(n.supply_element || '').split(' ');
   const name = DOC[code] ? `${DOC[code]} ${num.replace(/\/0+$/, '')}`
+    : n.supply_type === 'PRODUCTION' ? `Planned order ${num || n.supply_element || ''}`
     : `${n.supply_type.replace(/_/g, ' ').toLowerCase()} ${n.supply_element || ''}`; // test data: generic type + id
   const route = n.supply_type === 'TRANSFER' && n.children?.[0] ? `, ${n.children[0].location} → ${n.location}`
     : n.supplier ? `, from ${n.supplier}` : '';
-  return name + route;
+  const res = n.resource ? `, on ${n.resource}${Number(n.resource_hours) ? ` (${fmtH(n.resource_hours)} h)` : ''}` : '';
+  return name + route + res;
 }
 
 /**
@@ -710,15 +1761,26 @@ function renderTree(roots) {
 
   $('tree').innerHTML = list(roots, true);
   const run = state.local.find((x) => x.ID === state.scenario);
+  // requested before the run's planning start (reference day, e.g. next week) with nothing late in the trace: IBP
+  // confirms it on the planning start, although supply is there
+  const req = all.find((n) => n.peg_depth === 0)?.need_date;
+  const start = run?.planning_start;
+  const beforeStart = start && req && req < start && !all.some((n) => n.late);
+  const refText = { NWEEK: 'next week', NMONTH: 'next month', TOD: 'today' }[run?.reference_day] || run?.reference_day;
   $('traceNote').textContent = !dated ? ''
-    : `${all.filter((n) => n.late).length} of ${all.length} steps late. Late path shown, on-time steps folded; "cause" marks where the delay starts.` +
-      (run?.baseline ? " Reconstructed from IBP orders by date; may differ from IBP's own pegging where supply is scarce." : '');
+    : beforeStart
+      ? `Requested ${req}, before the planning run starts (${dayLabel(start)}${refText ? `, reference day: ${refText}` : ''}): IBP confirms it from that date. Supply is available, as traced below.`
+      : /IBP detailed pegging/.test(run?.description || '')
+        // IBP's own pegging (Analyze Supply Usage); "cause" marks IBP's gating factors
+        ? `${all.filter((n) => n.late).length} of ${all.length} steps late. From IBP's detailed pegging, as in Analyze Supply Usage; "cause" marks IBP's gating factors.`
+        : `${all.filter((n) => n.late).length} of ${all.length} steps late. Late path shown, on-time steps folded; "cause" marks where the delay starts.` +
+          (run?.baseline ? " Reconstructed from IBP orders by date; may differ from IBP's own pegging where supply is scarce." : '');
   $('trace').hidden = false;
 }
 
 const ready = init().catch((e) => { $('answer').innerHTML = `<h2>Service not reachable</h2><p>${esc(e.message)}</p>`; });
 loadIbp().then(() => ready).then(() => {
-  if ($('pa').value) { loadVersions($('pa').value); return autoLoad(); }
+  if ($('pa').value) { loadVersions($('pa').value); showRange($('pa').value); return autoLoad(); }
   if (state.local.some((s) => s.ID === state.scenario)) selectScenario(state.scenario);
   else $('answer').innerHTML = '<p class="empty">Choose a planning run above.</p>';
 });

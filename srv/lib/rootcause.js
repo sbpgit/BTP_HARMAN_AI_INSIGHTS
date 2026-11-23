@@ -22,6 +22,19 @@ const n = (x) => Number(x || 0);
 const fmt = (x) => Math.round(n(x)).toLocaleString('en-US');
 const usd = (x) => (Math.abs(n(x)) >= 1e6 ? `$${(n(x) / 1e6).toFixed(2)}M` : `$${fmt(x)}`);
 const wk = (w) => `W${String(Math.round(n(w))).padStart(2, '0')}`;
+/** a week as IBP shows it: calendar week with its days, e.g. "CW48 (23–29 Nov 2026)" (d: the week's Monday) */
+function cwLabel(d) {
+  if (!d) return '';
+  const a = new Date(`${String(d).slice(0, 10)}T00:00:00Z`), b = new Date(a.getTime() + 6 * 864e5);
+  const t = new Date(a.getTime() + 3 * 864e5); // Thursday decides the ISO week and its year
+  const jan4 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  const cw = 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+  const M = (x) => x.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const days = a.getUTCFullYear() !== b.getUTCFullYear() ? `${a.getUTCDate()} ${M(a)} ${a.getUTCFullYear()}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`
+    : a.getUTCMonth() !== b.getUTCMonth() ? `${a.getUTCDate()} ${M(a)}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`
+    : `${a.getUTCDate()}–${b.getUTCDate()} ${M(b)} ${b.getUTCFullYear()}`;
+  return `CW${cw} (${days})`;
+}
 /** [3,4,5,8] -> "W03-W05, W08" */
 const ranges = (weeks) => {
   const ws = [...new Set(weeks.map((w) => Math.round(n(w))))].sort((a, b) => a - b);
@@ -354,6 +367,10 @@ class RootCauseEngine {
         { ...ctx, componentShortfall: e.component_shortfall_qty, fgShortfall: e.fg_shortfall_qty, orderId: e.order_id, supplier: e.supplier, bomLevel: e.bom_level });
       return e.detail ? { ...a, driver: e.detail } : a;
     }
+    if (e.detail && e.constraint_type === 'CAPACITY') { // from IBP data: capacity facts + levers, statement from the event
+      const a = await this.analyzeCapacity(scenario, e.constraint_object, e.constraint_week, { product: e.constraint_product });
+      return { ...a, driver: e.detail };
+    }
     if (e.detail) { // LEAD_TIME / PAST_DUE from IBP data: the statement comes with the event
       const pullIn = {
         lever: `Pull in ${e.constraint_object}`,
@@ -361,6 +378,13 @@ class RootCauseEngine {
         quantifiedBenefit: `Up to ${fmt(e.component_shortfall_qty)} units of ${e.constraint_product} for order ${e.order_id}`,
         feasibility: 'Depends on capacity and material upstream',
       };
+      // requested before the run's planning start, supply available: a planning run setting, not a supply problem
+      if (/before the planning run starts/.test(e.detail) && /Supply is available/.test(e.detail)) {
+        return { driver: e.detail, facts: { object: e.constraint_object, product: e.constraint_product, location: e.constraint_location, path: e.root_cause_path },
+          recs: [{ lever: 'Plan from today', detail: 'The run plans from a later day (reference day, e.g. next week); with reference day Today it can confirm the order from the available supply this week',
+            quantifiedBenefit: `Up to ${fmt(e.component_shortfall_qty)} units confirmed earlier`, feasibility: 'High (planning run setting)' },
+          { lever: 'Agree the confirmed date with the customer', detail: 'Communicate the confirmed date of the next planning run', quantifiedBenefit: 'Realistic confirmation', feasibility: 'High (customer service decision)' }] };
+      }
       const recs = e.constraint_type === 'PAST_DUE' ? [{
         lever: 'Agree a new delivery date with the customer',
         detail: `The requested date has passed; confirm the date of the earliest planned supply (${e.constraint_object}) and update the sales order`,
@@ -440,14 +464,21 @@ class RootCauseEngine {
     const statusText = { ON_TIME: 'is confirmed on time', LATE: `is confirmed late by up to ${o.max_delay_weeks} week(s)`, SHORT: `cannot be fully confirmed (${fmt(o.unconfirmed)} units open)` }[o.status];
     const primary = rootCauses[0];
     const headline = o.status === 'ON_TIME'
-      ? `Order ${orderId} (${o.customer}, ${o.product}) ${statusText}; fully pegged down to BOM level ${deepest}.`
+      ? `Order ${orderId} (${o.customer}, ${o.product}) ${statusText}${leaves.length ? `; fully pegged down to BOM level ${deepest}` : ''}.`
       : !primary
       ? `Order ${orderId} (${o.customer}, ${fmt(o.order_qty)} x ${o.product}) ${statusText}; no constraint event was recorded for it.`
+      // requested before the run's planning start, supply available: said as such
+      : /before the planning run starts/.test(primary.driver || '') && /Supply is available/.test(primary.driver || '')
+      ? `Order ${orderId} (${o.customer}, ${fmt(o.order_qty)} x ${o.product}) ${statusText}: requested before the planning run starts; ` +
+        `supply is available (${String(primary.driver).split('Supply is available: ')[1]}).`
       : `Order ${orderId} (${o.customer}, ${fmt(o.order_qty)} x ${o.product}) ${statusText}: ` +
         `${primary.type.toLowerCase().replace('_', ' ')} constraint on ${primary.object} at ${primary.location}` +
         (primary.bomLevel ? ` (BOM level ${primary.bomLevel})` : '') + ` in ${wk(primary.week)}.`;
     const facts = {
-      order: { id: orderId, customer: o.customer, customerName: customers[o.customer]?.name, priority: o.priority, product: o.product, location: o.location, unit: o.uom || 'units', requestedWeek: o.req_week, requestedDate: o.req_date, qty: n(o.order_qty), onTime: n(o.confirmed_on_time), late: n(o.confirmed_late), unconfirmed: n(o.unconfirmed), scheduleLines: o.schedule_lines, revenueAtRiskUsd: n(o.revenue_at_risk_usd) },
+      order: { id: orderId, customer: o.customer, customerName: customers[o.customer]?.name, priority: o.priority, product: o.product, location: o.location, unit: o.uom || 'units', requestedWeek: o.req_week, requestedDate: o.req_date, qty: n(o.order_qty), onTime: n(o.confirmed_on_time), late: n(o.confirmed_late), unconfirmed: n(o.unconfirmed), scheduleLines: o.schedule_lines, revenueAtRiskUsd: n(o.revenue_at_risk_usd),
+        // IBP order attributes (demand prioritization), when loaded from IBP
+        ...(o.sold_to || o.order_type ? { attributes: { deliveryPriority: o.priority, soldTo: o.sold_to, customerGroup: o.customer_group, salesOrg: o.sales_org,
+          distributionChannel: o.distr_channel, orderType: o.order_type, netValue: o.net_value != null ? n(o.net_value) : null, currency: o.currency } } : {}) },
       planningRun: run?.description,
       baselineStatus: baseOrder ? { status: baseOrder.status, onTime: n(baseOrder.confirmed_on_time) } : null,
       pegging: { deepestBomLevel: deepest, leafSupplyElements: leaves.slice(0, 40), leafCount: leaves.length, peggedToChangedSupply: peggedToChanged },
@@ -487,8 +518,29 @@ class RootCauseEngine {
   }
 
   async explainCapacity(scenario, resource) {
-    const rows = await this.r.capacity(scenario, resource);
-    if (!rows.length) throw Object.assign(new Error(`Resource ${resource} not found in ${scenario}`), { code: 404 });
+    const [rows, drivers] = await Promise.all([this.r.capacity(scenario, resource), this.r.drivers(scenario, resource)]);
+    if (!rows.length) throw Object.assign(new Error(`Resource ${resource} ${this.r.range ? 'has no capacity data in the selected date range' : 'not found'} in ${scenario}`), { code: 404 });
+    // what loads it in its most loaded week (capacity trace): sales orders (order-based) or products (time series)
+    const peakRow = [...rows].sort((a, b) => n(b.utilization_pct) - n(a.utilization_pct))[0];
+    const inPeak = drivers.filter((d) => d.week_date === peakRow.week_date || d.week === peakRow.week);
+    // a sales order can have a row per component made on the resource: one entry per order, hours added up
+    const orderRows = Object.values(groupBy(inPeak.filter((d) => d.kind === 'ORDER'), (d) => d.order_id))
+      .map((g) => ({ ...g[0], hours: sum(g, (d) => d.hours), slack_days: Math.min(...g.map((d) => d.slack_days ?? Infinity)) }));
+    const byKey = (f) => Object.values(groupBy(inPeak, f)).map((g) => ({ key: f(g[0]), hours: sum(g, (d) => d.hours), items: g.length })).sort((a, b) => b.hours - a.hours);
+    const trace = inPeak.length ? {
+      weekOf: peakRow.week_date, loadHours: n(peakRow.constrained_load_hours), availableHours: n(peakRow.available_hours),
+      scrapHours: peakRow.scrap_hours != null ? n(peakRow.scrap_hours) : undefined,
+      topOrders: [...orderRows].sort((a, b) => b.hours - a.hours).slice(0, 8).map((d) => ({
+        order: String(d.order_id).replace(/^0+/, ''), customer: d.customer, product: d.product, requested: d.req_date, status: d.status, slackDays: d.slack_days, hours: n(d.hours) })),
+      byCustomer: byKey((d) => d.customer || (d.kind === 'FORECAST' ? 'forecast demand (no sales order yet)' : d.kind === 'UNPEGGED' ? 'not pegged to a sales order or forecast' : '')).filter((x) => x.key).slice(0, 5),
+      forecastHours: sum(inPeak.filter((d) => d.kind === 'FORECAST'), (d) => d.hours),
+      forecastByProduct: byKey((d) => (d.kind === 'FORECAST' ? `${d.product} @ ${d.location}` : '')).filter((x) => x.key).slice(0, 4),
+      byProduct: byKey((d) => d.product).slice(0, 6),
+      orders: orderRows.length,
+      lateOrShort: orderRows.filter((d) => d.status === 'LATE' || d.status === 'SHORT').length,
+      notPlanned: orderRows.filter((d) => d.status === 'NOTPLANNED').map((d) => String(d.order_id).replace(/^0+/, '')),
+      minSlackDays: Math.min(...inPeak.filter((d) => d.slack_days != null).map((d) => d.slack_days)),
+    } : null;
     const events = await this.r.events(scenario, { constraint_object: resource, is_primary: true });
     const products = await this.r.products();
     const story = events.length ? await this.capacityStory(scenario, resource, events) : null;
@@ -499,7 +551,13 @@ class RootCauseEngine {
     const headline = events.length
       ? `${resource} limits the plan in ${ranges(binding)}; ${fmt(impact)} FG units (${usd(impactUsd)}) cannot be confirmed on time. ` +
         `Peak demand-driven load ${fmt(peak.unconstrained_load_hours)} h vs ${fmt(peak.available_hours)} h in ${wk(peak.week)}.`
-      : `${resource} is not a binding constraint in ${scenario} (peak load ${fmt(peak.unconstrained_load_hours)} h vs ${fmt(peak.available_hours)} h).`;
+      : (() => { // no late order is traced to it: say how loaded it is, and that it does not explain lateness here
+        const top = [...rows].sort((x, y) => n(y.utilization_pct) - n(x.utilization_pct))[0];
+        const over = rows.filter((r) => n(r.utilization_pct) > 100).length;
+        return n(top.utilization_pct) > 100
+          ? `${resource} is loaded up to ${fmt(top.utilization_pct)}% (${fmt(top.constrained_load_hours)} of ${fmt(top.available_hours)} h${top.week_date ? ` in ${cwLabel(top.week_date)}` : ` in ${wk(top.week)}`}; ${over} week(s) over 100%), but no late order in this run is traced to it.`
+          : `${resource} is not a binding constraint in ${scenario} (peak load ${fmt(top.constrained_load_hours)} h vs ${fmt(top.available_hours)} h, ${fmt(top.utilization_pct)}%).`;
+      })();
     const rootCauses = (story?.segments || []).map((g, i) => ({
       rank: i + 1, type: g.cls === 'BACKLOG' ? 'BACKLOG' : 'CAPACITY', object: resource, location: rows[0].location,
       bomLevel: null, week: Math.min(...g.weeks), impactFgQty: g.fg,
@@ -514,9 +572,113 @@ class RootCauseEngine {
     return {
       subjectType: 'CAPACITY', subjectId: resource, scenario, headline, rootCauses, recommendations: dedupe(recommendations),
       facts: {
-        resource, segments: story?.segments || [], worstWeek: story?.worst?.facts || null,
-        profile: rows.map((r) => ({ week: r.week, avail: n(r.available_hours), load: n(r.constrained_load_hours), demandLoad: n(r.unconstrained_load_hours) })),
+        resource, segments: story?.segments || [], worstWeek: story?.worst?.facts || null, peakWeekTrace: trace,
+        profile: rows.map((r) => ({ week: r.week, weekOf: r.week_date || undefined, avail: n(r.available_hours), load: n(r.constrained_load_hours), demandLoad: n(r.unconstrained_load_hours) })),
       },
+    };
+  }
+
+  /**
+   * Time-series supply run (e.g. IBP S&OP operator in SBPDEMO): how much consensus demand is covered, where the gaps
+   * are (products, customers, weeks), where projected stock falls below safety stock, which resources are fully loaded,
+   * and how it compares with the reference run (e.g. infinite heuristic).
+   */
+  async explainTsRun(scenario, baseline = scenario) {
+    const [kpi, kpiB, sc, scB, gaps, gapsB, peaks, belowSafety] = await Promise.all([
+      this.r.kpi(scenario), this.r.kpi(baseline), this.r.scenario(scenario), this.r.scenario(baseline),
+      this.r.coverageGaps(scenario), baseline !== scenario ? this.r.coverageGaps(baseline) : [],
+      this.r.capacityPeaks(scenario), this.r.stockBelowSafety(scenario),
+    ]);
+    if (!kpi) throw Object.assign(new Error(`Scenario ${scenario} not found`), { code: 404 });
+    const name = sc?.name || scenario, baseName = scB?.name || baseline;
+    const pctOf = (a, b) => (n(b) ? Math.round((1000 * n(a)) / n(b)) / 10 : 100);
+    const agg = (rows, key) => Object.values(groupBy(rows, key)).map((rr) => ({
+      key: key(rr[0]), demand: sum(rr, (r) => r.demand_qty), uncovered: sum(rr, (r) => r.uncovered_qty),
+      firstShort: rr.map((r) => r.first_short_week_date).filter(Boolean).sort()[0] || null,
+    })).map((x) => ({ ...x, coveragePct: pctOf(x.demand - x.uncovered, x.demand) })).sort((x, y) => y.uncovered - x.uncovered);
+    const byProduct = agg(gaps, (g) => g.product), byCustomer = agg(gaps, (g) => g.customer || '(none)');
+    const baseProd = Object.fromEntries(agg(gapsB, (g) => g.product).map((x) => [x.key, x]));
+    const changes = byProduct.map((p) => ({ product: p.key, uncovered: p.uncovered, baselineUncovered: baseProd[p.key]?.uncovered ?? null }))
+      .filter((c) => c.baselineUncovered != null && Math.round(c.uncovered - c.baselineUncovered))
+      .sort((x, y) => Math.abs(y.uncovered - y.baselineUncovered) - Math.abs(x.uncovered - x.baselineUncovered)).slice(0, 5);
+    const loaded = [];
+    for (const c of peaks) {
+      if (loaded.some((x) => x.resource === c.resource)) continue;
+      loaded.push({ resource: c.resource, location: c.location, weekOf: c.week_date, utilizationPct: n(c.utilization_pct), usage: n(c.constrained_load_hours), supply: n(c.available_hours) });
+      if (loaded.length === 5) break;
+    }
+    const stockIssues = Object.values(groupBy(belowSafety, (x) => `${x.product}@${x.location}`)).map((rr) => ({
+      product: rr[0].product, location: rr[0].location, weeksBelowSafety: rr.length, firstWeekOf: rr[0].week_date,
+      lowestProjected: Math.min(...rr.map((r) => n(r.projected_balance))), safetyStock: n(rr[0].safety_stock),
+    })).sort((x, y) => y.weeksBelowSafety - x.weeksBelowSafety).slice(0, 5);
+    const cov = n(kpi.on_time_fill_rate_pct);
+    const d = baseline !== scenario && kpiB ? Math.round((cov - n(kpiB.on_time_fill_rate_pct)) * 10) / 10 : null;
+    const top = byProduct.find((p) => p.uncovered > 0);
+    const headline = `${name}: ${cov}% of consensus demand covered` + (d != null ? ` (${d >= 0 ? '+' : ''}${d} pts vs ${baseName})` : '') +
+      `; ${fmt(kpi.unconfirmed_qty)} not covered` + (top ? `, most for ${top.key} (${fmt(top.uncovered)}, ${top.coveragePct}% covered).` : '.');
+    let rank = 0;
+    const rootCauses = [
+      ...byProduct.filter((p) => p.uncovered > 0).slice(0, 3).map((p) => ({
+        rank: ++rank, type: 'SHORTFALL', object: p.key, location: null, bomLevel: null, week: null, impactFgQty: Math.round(p.uncovered), impactUsd: null,
+        driver: `${fmt(p.uncovered)} of ${fmt(p.demand)} not covered (${p.coveragePct}% covered)${p.firstShort ? `, first short in ${cwLabel(p.firstShort)}` : ''}`,
+        evidence: 'Consensus vs constrained demand',
+      })),
+      ...loaded.filter((x) => x.utilizationPct >= 100).slice(0, 2).map((x) => ({
+        rank: ++rank, type: 'CAPACITY', object: x.resource, location: x.location, bomLevel: null, week: null, impactFgQty: null, impactUsd: null,
+        driver: `loaded ${x.utilizationPct}% in ${cwLabel(x.weekOf)} (${fmt(x.usage)} of ${fmt(x.supply)} h)`, evidence: 'Capacity usage vs supply',
+      })),
+    ];
+    return {
+      subjectType: 'RUN', subjectId: scenario, scenario, headline, rootCauses, recommendations: [],
+      facts: {
+        planningRun: sc?.description, coverage: { demand: n(kpi.order_qty), covered: n(kpi.on_time_qty), uncovered: n(kpi.unconfirmed_qty), pct: cov,
+          productCustomerPairs: kpi.orders, fullyCoveredPct: n(kpi.orders_on_time_pct) },
+        comparison: d != null ? { with: baseName, coveragePct: n(kpiB.on_time_fill_rate_pct), deltaPts: d, biggestProductChanges: changes } : null,
+        mostUncoveredProducts: byProduct.slice(0, 5), mostAffectedCustomers: byCustomer.slice(0, 5),
+        stockBelowSafetyStock: stockIssues, mostLoadedResources: loaded,
+      },
+    };
+  }
+
+  /** Time-series run: why demand for a product (optionally one customer) is not covered, week by week, with stock and capacity */
+  async explainCoverage(scenario, product, customer = null) {
+    const [rows, stock, sc, gaps] = await Promise.all([this.r.coverage(scenario, product, customer), this.r.stock(scenario, product), this.r.scenario(scenario),
+      this.r.gaps(scenario, product, customer)]);
+    if (!rows.length && !stock.length) throw Object.assign(new Error(`No demand or stock for ${product} in ${scenario}${this.r.range ? ' in the selected date range' : ''}`), { code: 404 });
+    const weekly = Object.values(groupBy(rows, (r) => r.week_date)).map((rr) => ({
+      weekOf: rr[0].week_date, demand: sum(rr, (r) => r.demand_qty), covered: sum(rr, (r) => r.covered_qty), uncovered: sum(rr, (r) => r.uncovered_qty),
+    })).sort((a, b) => String(a.weekOf).localeCompare(String(b.weekOf)));
+    const demand = sum(weekly, (w) => w.demand), uncovered = sum(weekly, (w) => w.uncovered);
+    const firstShort = weekly.find((w) => w.uncovered > 0)?.weekOf || null;
+    const customers = customer ? [] : Object.values(groupBy(rows, (r) => r.customer)).map((rr) => ({
+      customer: rr[0].customer, demand: sum(rr, (r) => r.demand_qty), uncovered: sum(rr, (r) => r.uncovered_qty),
+    })).filter((c) => c.uncovered > 0).sort((a, b) => b.uncovered - a.uncovered).slice(0, 5);
+    const locations = Object.values(groupBy(stock, (x) => x.location)).map((rr) => ({
+      location: rr[0].location, safetyStock: n(rr[0].safety_stock), weeksBelowSafety: rr.filter((r) => r.shortage_flag).length,
+      firstWeekBelow: rr.find((r) => r.shortage_flag)?.week_date || null, lowestProjected: Math.min(...rr.map((r) => n(r.projected_balance))),
+      receipts: sum(rr, (r) => r.supply_qty), dependentDemand: sum(rr, (r) => r.requirement_qty),
+    }));
+    const low = locations.filter((l) => l.weeksBelowSafety > 0).sort((a, b) => b.weeksBelowSafety - a.weeksBelowSafety);
+    const who = customer ? ` for customer ${customer}` : '';
+    const headline = `${product}${who}: ${fmt(uncovered)} of ${fmt(demand)} consensus demand not covered (${demand ? Math.round((1000 * (demand - uncovered)) / demand) / 10 : 100}% covered)` +
+      (firstShort ? `, first short in ${cwLabel(firstShort)}` : '') +
+      (low.length ? `; projected stock below safety stock at ${low.map((l) => `${l.location} (${l.weeksBelowSafety} wk)`).join(', ')}.` : '.');
+    let rank = 0;
+    const rootCauses = [
+      ...(uncovered > 0 ? [{ rank: ++rank, type: 'SHORTFALL', object: product, location: null, bomLevel: null, week: null, impactFgQty: Math.round(uncovered), impactUsd: null,
+        driver: `demand not covered in ${weekly.filter((w) => w.uncovered > 0).length} of ${weekly.length} weeks`, evidence: 'Consensus vs constrained demand' }] : []),
+      ...low.slice(0, 3).map((l) => ({ rank: ++rank, type: 'STOCK', object: product, location: l.location, bomLevel: null, week: null, impactFgQty: null, impactUsd: null,
+        driver: `projected stock below safety stock (${fmt(l.safetyStock)}) in ${l.weeksBelowSafety} week(s) from ${l.firstWeekBelow}; lowest ${fmt(l.lowestProjected)}`,
+        evidence: 'Projected vs safety stock' })),
+    ];
+    return {
+      subjectType: 'COVERAGE', subjectId: customer ? `${product} / ${customer}` : product, scenario, headline, rootCauses, recommendations: [],
+      facts: { planningRun: sc?.description, product, customer, demand, uncovered, firstShortWeekOf: firstShort,
+        weekly: weekly.slice(0, 26), customersMostShort: customers, stockByLocation: locations,
+        // statistical forecast behind the demand (Base Version): algorithm picked, time-series property, model fit error
+        forecast: gaps.filter((g) => g.forecast_algorithm || g.ts_property).map((g) => ({
+          customer: g.customer, algorithm: g.forecast_algorithm, timeSeriesProperty: g.ts_property, mapePct: g.forecast_mape == null ? null : n(g.forecast_mape),
+        })) },
     };
   }
 
@@ -536,7 +698,16 @@ class RootCauseEngine {
     const top5 = (rows, keyFn, pick) => Object.values(groupBy(rows, keyFn))
       .map((rr) => ({ ...pick(rr[0]), orders: rr.length, lateQty: sum(rr, (r) => r.confirmed_late), unconfirmedQty: sum(rr, (r) => r.unconfirmed) }))
       .sort((a, b) => b.lateQty + b.unconfirmedQty - (a.lateQty + a.unconfirmedQty)).slice(0, 5);
+    // most loaded time-based resources (peak week), e.g. from IBP capacity key figures
+    const peaks = [];
+    for (const c of await this.r.capacityPeaks?.(scenario) || []) {
+      if (peaks.some((p) => p.resource === c.resource)) continue;
+      peaks.push({ resource: c.resource, location: c.location, weekOf: c.week_date, utilizationPct: n(c.utilization_pct),
+        loadHours: n(c.constrained_load_hours), availableHours: n(c.available_hours) });
+      if (peaks.length === 5) break;
+    }
     const shortfall = {
+      mostLoadedResources: peaks,
       unit: orders.find((o) => o.uom)?.uom || 'units',
       ordersNotOnTime: lateOrders.length, ordersTotal: orders.length,
       byProductLocation: top5(lateOrders, (o) => `${o.product}@${o.location}`, (o) => ({ product: o.product, location: o.location })),
@@ -624,4 +795,4 @@ function dedupe(recs) {
   return recs.filter((r) => (seen.has(r.lever + r.detail) ? false : seen.add(r.lever + r.detail)));
 }
 
-module.exports = { RootCauseEngine, helpers: { fmt, usd, wk, pct, ranges } };
+module.exports = { RootCauseEngine, helpers: { fmt, usd, wk, pct, ranges, cwLabel } };

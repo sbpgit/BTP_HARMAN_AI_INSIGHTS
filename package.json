@@ -56,7 +56,43 @@
         "salesPath": "/sap/opu/odata4/ibp/api_sales/srvd_a2x/ibp/api_sales/0001",
         "jobDestination": "IBPExternal_JOBS",
         "planningRunTemplate": "/IBP/RM_CONFIRMATION_RUN_V2",
-        "orderCutoffDays": 90,
+        "updatedWithinDays": 30,
+        "timeZone": "Europe/Berlin",
+        "timeSeries": {
+          "planningArea": "SBPDEMO",
+          "uom": "EA",
+          "period": "PERIODID4_TSTAMP",
+          "fromDate": "2026-11-09",
+          "filterByPlanningUnit": true,
+          "toDate": "2028-06-18",
+          "weeksAhead": 26,
+          "lookbackDays": 30,
+          "runs": [
+            { "code": "INF", "label": "Infinite heuristic", "jobText": "S&OP Operator - 101", "reference": true },
+            { "code": "FIN", "label": "Finite heuristic", "jobText": "S&OP Operator - 106", "default": true },
+            { "code": "OPT", "label": "Optimizer", "jobText": "S&OP Operator - 102" }
+          ],
+          "keyFigures": {
+            "demand": "CONSENSUSDEMAND", "covered": "CONSTRAINEDDEMAND", "production": "PRODUCTION", "receipts": "TOTALRECEIPT",
+            "dependentDemand": "DEPENDENTDEMAND", "projectedStock": "PROJECTEDINVENTORY", "safetyStock": "SAFETYSTOCK",
+            "capacity": "CAPASUPPLY", "capacityUsage": "PCAPAUSAGE"
+          },
+          "_note": "Runs plan in scenarios; the API reads a scenario by the job's simulation ID once it is shared with the business user of the SAP_COM_0720 arrangement. Other runs are compared with the reference run."
+        },
+        "detailedPegging": {
+          "enabled": true,
+          "idPrefix": "BTPEXPL",
+          "_note": "Capacity trace from IBP's own detailed pegging (Analyze Supply Usage): the app keeps one snapshot definition per planning area and version (BTPEXPL_<area>_<version>, /IBP/API_TRANSACTIONAL_SNPSHT), recalculates it on every load and reads its rows (/IBP/API_DETAILEDPEGGING, SAP_COM_0A72). Snapshots of others (e.g. the AI agent's OBPAI_…) are not used. enabled: false = rebuilt pegging."
+        },
+        "capacity": {
+          "period": "PERIODID4_TSTAMP",
+          "available": "CAPACITYAVAILABLEFIN",
+          "consumption": "CAPACITYCONS",
+          "unit": "CAPACITYUNITDISP",
+          "pdsResources": "BP8PDSRES",
+          "consumptionSecondsPer": 1,
+          "_note": "Weekly capacity per resource; available = Capacity Available Final (includes planners' adjustments, CAPACITYAVAILABLEADJ); key figures come in each resource's display unit (MIN, STD = hour); PDS consumption is in seconds"
+        },
         "planStart": "2026-10-12",
         "mapping": {
           "entitySet": "OBP7F",
@@ -71,11 +107,11 @@
             "projectedStock": "PROJECTEDINVENTORY"
           },
           "resource": {
-            "capacity": "CAPASUPPLY",
-            "load": "CAPACONSUMPTION",
-            "unconstrainedLoad": "UNCONSTRAINEDCAPACONSUMPTION"
+            "capacity": "CAPACITYAVAILABLE",
+            "load": "CAPACITYCONS",
+            "unconstrainedLoad": "CAPACITYCONS"
           },
-          "_note": "Key figure / attribute IDs are placeholders - align with your planning area (Configuration app) before go-live"
+          "_note": "Used only by the time-series syncFromIBP. Resource key figures are OBP7F's; the component key figures are still placeholders. Order-based data (syncOrdersFromIBP) does not use this mapping"
         }
       }
     },
