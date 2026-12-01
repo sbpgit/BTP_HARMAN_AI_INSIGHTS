@@ -3,17 +3,41 @@
   "sap.app": {
     "id": "ibp.planexplainer",
     "type": "application",
-    "title": "Plan Explainer",
-    "description": "Why sales orders are late or short in SAP IBP order-based planning",
-    "applicationVersion": { "version": "0.1.0" },
+    "title": "IBP Planning Agents",
+    "description": "Planner workspaces for SAP IBP: exceptions, recommended actions and write-back",
+    "applicationVersion": {
+      "version": "0.2.1"
+    },
     "crossNavigation": {
       "inbounds": {
         "display": {
           "semanticObject": "PlanExplainer",
           "action": "display",
-          "title": "Plan Explainer",
-          "subTitle": "SAP IBP order-based planning",
-          "signature": { "parameters": {}, "additionalParameters": "allowed" }
+          "title": "IBP Planning Agents",
+          "subTitle": "Planner workspaces",
+          "icon": "sap-icon://business-objects-experience",
+          "signature": {
+            "parameters": {},
+            "additionalParameters": "allowed"
+          }
+        },
+        "detailed": {
+          "semanticObject": "PlanExplainer",
+          "action": "detailed",
+          "title": "IBP Planning Agents – Detailed view",
+          "subTitle": "Traces and capacity what-if",
+          "icon": "sap-icon://detail-view",
+          "signature": {
+            "parameters": {
+              "view": {
+                "defaultValue": {
+                  "value": "classic"
+                },
+                "required": false
+              }
+            },
+            "additionalParameters": "allowed"
+          }
         }
       }
     }
@@ -21,5 +45,25 @@
   "sap.cloud": {
     "public": true,
     "service": "ibp.planexplainer.service"
+  },
+  "sap.ui": {
+    "technology": "UI5",
+    "deviceTypes": {
+      "desktop": true,
+      "tablet": true,
+      "phone": true
+    }
+  },
+  "sap.ui5": {
+    "dependencies": {
+      "minUI5Version": "1.71.0",
+      "libs": {
+        "sap.ui.core": {}
+      }
+    },
+    "contentDensities": {
+      "compact": true,
+      "cozy": true
+    }
   }
 }

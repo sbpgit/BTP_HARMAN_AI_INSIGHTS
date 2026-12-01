@@ -37,7 +37,7 @@ function template(expl) {
         `${r.bomLevel ? ` (BOM level ${r.bomLevel})` : ''}${r.week != null ? ` in ${wk(r.week)}` : ''}: ${r.driver}.${impact}`);
     });
   }
-  if (!rc.length) lines.push('No binding constraint was found for this subject.');
+  if (!rc.length && expl.subjectType !== 'DEMAND' && expl.subjectType !== 'BRIEFING') lines.push('No binding constraint was found for this subject.');
   if (expl.facts?.order?.scheduleLines) lines.push('', `Confirmations: ${expl.facts.order.scheduleLines}.`);
   for (const p of expl.facts?.pegging?.peggedToChangedSupply || []) {
     lines.push(`Evidence: ${fmt(p.qty)} units are pegged to ${p.element}, changed in this scenario: ${p.change}.`);
@@ -86,7 +86,7 @@ function ibpContext(run, fallback, range = null) {
     // a date range selected in the app replaces it
     run.plan_type === 'TS' && !dated && `Planning horizon: ${require('./ibp-timeseries').planningHorizon().label}`,
     // the date range selected in the app: the figures and the question are about it (sales orders by requested date)
-    dated && `Date range: ${rangeLabel(range)}${run.plan_type === 'TS' ? '' : ' (sales orders by requested date)'}`,
+    dated && `Date range: ${rangeLabel(range)}${run.plan_type === 'TS' || run.plan_type === 'DP' ? '' : ' (sales orders by requested date)'}`,
     filterLine,
   ].filter(Boolean).join('\n');
 }
@@ -153,11 +153,66 @@ async function sendMessage(text, userName, flag) {
 }
 
 /**
+ * The same request to the agent's streaming endpoint (AGENT_STREAM_PATH, default AGENT_PATH + /stream, e.g.
+ * /chat/stream): server-sent events "status" { text } (what the agent is doing), "delta" { text } (the next piece of the
+ * answer), "done" { answer, sessionId, usage } and possibly "error" { message }. The destination gives URL and
+ * authentication (internet destinations; the request is sent with fetch so the answer can be read while it arrives).
+ * Returns the whole answer.
+ */
+const agentStreamPath = () => process.env.AGENT_STREAM_PATH ?? `${agentPath().replace(/\/$/, '')}/stream`;
+async function sendMessageStream(text, userName, flag, { onStatus = () => {}, onDelta = () => {}, signal } = {}) {
+  const { buildHttpRequest } = require('@sap-cloud-sdk/http-client');
+  const destinationName = agentDestination();
+  const source = `destination ${destinationName}${agentStreamPath()}`;
+  const req = await buildHttpRequest({ destinationName });
+  const timeout = AbortSignal.timeout(Number(process.env.AGENT_TIMEOUT_MS) || 60000);
+  const res = await fetch(`${String(req.baseURL).replace(/\/$/, '')}${agentStreamPath()}`, {
+    method: 'POST', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { ...req.headers, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify({ message: text.slice(0, maxChars()), ...(userName ? { userName } : {}), ...(flag ? { Flag: flag } : {}) }),
+  });
+  if (!res.ok) throw new Error(`${source} answered HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!/event-stream/.test(res.headers.get('content-type') || '')) return parseAnswer(await res.text(), source).content; // not streamed after all
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = '', answer = '', final = null;
+  const handle = (block) => {
+    let event = 'message', data = '';
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data += line.slice(5).trimStart();
+    }
+    if (!data) return;
+    let d; try { d = JSON.parse(data); } catch { d = { text: data }; }
+    if (event === 'status') onStatus(d.text ?? '');
+    else if (event === 'delta' || event === 'message') { answer += d.text ?? ''; onDelta(d.text ?? ''); }
+    else if (event === 'done') final = typeof d.answer === 'string' ? d.answer : null;
+    else if (event === 'error') throw new Error(`${source}: ${d.message || d.text || data}`.slice(0, 400));
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) { handle(buf.slice(0, i).replace(/\r/g, '')); buf = buf.slice(i + 2); }
+  }
+  if (buf.trim()) handle(buf.replace(/\r/g, ''));
+  return final ?? answer;
+}
+
+/**
  * Summary request for a version loaded from IBP, shown when the version is selected. Besides the IBP identifiers
  * it gives the agent concrete entry points (KPIs, most affected product/plant and customers, largest open orders,
  * constraints found by the app), so it can look them up instead of asking which material or order to investigate.
  * Lists are shortened until the message fits the agent's limit.
  */
+/** the run's exceptions as found by the app (most severe first), for the run summary */
+function exceptionsLine(f, n) {
+  const x = f.exceptions;
+  if (!x?.total) return x ? 'Exceptions found by the app: none.' : null;
+  return `Exceptions found by the app: ${x.total} (${x.high} high); most severe: ` +
+    x.top.slice(0, Math.max(3, n + 1)).map((e) => `[${e.severity}] ${e.title} (${e.detail}; actions: ${e.actions.join(' / ')})`).join('; ') + '.';
+}
+
 function runSummaryQuestion(expl, run, ctx) {
   const f = expl.facts || {};
   const k = f.kpi || {};
@@ -167,7 +222,8 @@ function runSummaryQuestion(expl, run, ctx) {
   const num = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
   const name = run.version_name || run.version_id;
   const build = (n) => [
-    `Summarise the sales order fulfilment of ${name} for a planner: the overall result, the main reasons, and the orders, products and customers to act on first.`,
+    `Summarise the exceptions of ${name} for a planner: the most severe ones, why they occur and the actions that clear them; then the overall sales order fulfilment.`,
+    exceptionsLine(f, n),
     `App figures: ${num(sf.ordersTotal ?? k.orders)} sales order items, ${num(k.order_qty)} ${u} requested; on time ${Number(k.on_time_fill_rate_pct || 0).toFixed(1)}% (${num(k.on_time_qty)} ${u}), late ${num(k.late_qty)} ${u}, unconfirmed ${num(k.unconfirmed_qty)} ${u}; ${num(sf.ordersNotOnTime)} orders not on time.`,
     b && `Base Version for comparison: on time ${Number(b.on_time_fill_rate_pct || 0).toFixed(1)}%, late ${num(b.late_qty)} ${u}, unconfirmed ${num(b.unconfirmed_qty)} ${u}.`,
     sf.byProductLocation?.length && `Most affected product at location (late + unconfirmed ${u}, orders): ` +
@@ -223,7 +279,8 @@ function tsRunQuestion(expl, run, ctx) {
   const num = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
   const c = f.coverage || {};
   const build = (n) => [
-    `Summarise the time-series supply plan "${run.name}" for a planner: how much demand is covered, the main gaps and why, and what to act on first.`,
+    `Summarise the exceptions of the time-series supply plan "${run.name}" for a planner: the most severe ones, why they occur and the actions that clear them; then how much demand is covered.`,
+    exceptionsLine(f, n),
     `App figures: consensus demand ${num(c.demand)}, covered ${num(c.covered)} (${c.pct}%), not covered ${num(c.uncovered)}; ${c.fullyCoveredPct}% of product-customer pairs fully covered.`,
     f.comparison && `Compared with ${f.comparison.with}: ${f.comparison.coveragePct}% covered there (${f.comparison.deltaPts >= 0 ? '+' : ''}${f.comparison.deltaPts} pts here)` +
       (f.comparison.biggestProductChanges?.length ? `; biggest changes: ${f.comparison.biggestProductChanges.slice(0, n).map((x) => `${x.product} ${num(x.baselineUncovered)} → ${num(x.uncovered)} not covered`).join('; ')}` : '') + '.',
@@ -267,12 +324,61 @@ function orderQuestion(expl, run) {
   return [defaultQuestion(expl, run), parts.length && `Order attributes in IBP (as demand prioritization uses them): ${parts.join(', ')}.`].filter(Boolean).join('\n');
 }
 
+/** forecast request: the request line, then the app's figures (weeks late / not covered, full resources); Flag T: request only */
+function forecastQuestion(expl, run) {
+  const f = expl.facts || {};
+  const num = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
+  const weeks = (f.weeksWithIssues || []).slice(0, 8).map((w) => `${w.weekOf} late ${num(w.late)}${w.notCovered > 0.5 ? ` not covered ${num(w.notCovered)}` : ''} of ${num(w.open)}`).join('; ');
+  return [defaultQuestion(expl, run),
+    `App figures: open forecast ${num(f.openForecast)}, on time ${num(f.onTime)}, late ${num(f.late)}, not covered ${num(f.notCovered)}.` + (weeks ? ` Weeks (forecast week): ${weeks}.` : ''),
+    (f.fullResources || []).length && `Resources making it at full capacity before then: ${f.fullResources.slice(0, 3).map((r) => `${r.resource} (${r.weeks.length} weeks from ${r.weeks[0].weekOf})`).join('; ')}.`,
+  ].filter(Boolean).join('\n');
+}
+
+/** the agent's briefing: what to do first, why, what to watch; the app's recommendations as the figures */
+function briefingQuestion(expl) {
+  const f = expl.facts || {}, c = f.counts || {};
+  const who = f.role ? `the ${f.role} planner` : 'the planners';
+  const lines = [`Write a short briefing for ${who} (4–6 sentences, no tables): what needs a decision today and in which order, why in planner terms, ` +
+    'the expected effect of each action, then what to keep an eye on. Do not repeat figures the planner can see in IBP; focus on decisions and recommendations.'];
+  if (f.recommendations?.length) lines.push(`Recommended actions (${c.open} open): ${f.recommendations.map((r, i) => `${i + 1}. [${r.severity}] ${r.action} (why: ${r.why}; effect: ${r.impact})`).join(' ')}`);
+  else lines.push('No action is recommended right now.');
+  if (f.watch?.length) lines.push(`To watch (${c.watch}): ${f.watch.map((w) => `[${w.severity}] ${w.title} (${w.detail})`).join('; ')}.`);
+  return lines.join('\n');
+}
+
+/** demand plan request: the request line, then the app's figures from IBP's demand plan (Flag T: request only) */
+function demandQuestion(expl, run) {
+  const f = expl.facts || {};
+  const num = (x) => Math.round(Number(x || 0)).toLocaleString('en-US');
+  const sg = (x) => (x == null ? 'n/a' : `${x > 0 ? '+' : ''}${x}%`);
+  const lines = [defaultQuestion(expl, run)];
+  if (f.totals) {
+    const t = f.totals;
+    lines.push(`App figures (demand plan ${f.from} to ${f.to}, segment ${f.abcXyz}): consensus ${num(t.consensus)}, statistical forecast ${num(t.statistical)} (consensus ${sg(f.consensusVsStatisticalPct)}), ` +
+      `sales input ${num(t.sales)} (${sg(f.salesVsStatisticalPct)}), marketing input ${num(t.marketing)} (${sg(f.marketingVsStatisticalPct)}), planner adjustments ${num(t.adjustment)}, final demand plan ${num(t.finalPlan)}, ` +
+      `supply input (CONSENSUSDEMAND) ${num(t.supplyInput)}; MAPE ${f.accuracy?.mapePct ?? 'n/a'}%, bias ${f.accuracy?.bias ?? 'n/a'}` +
+      `${f.outlierCorrectionVsActualsPct != null ? `; outlier-corrected history ${sg(f.outlierCorrectionVsActualsPct)} vs actuals` : ''}.`);
+  } else if (f.kpis) {
+    const k = f.kpis;
+    lines.push(`App figures (demand plan ${f.from} to ${f.to}): ${k.products} products, consensus ${num(k.consensus)}, statistical forecast ${num(k.statistical)}, final demand plan ${num(k.finalPlan)}, ` +
+      `planner adjustments ${num(k.adjustment)}, average MAPE ${k.avgMape ?? 'n/a'}%, ${k.biased} product(s) with notable bias; ABC/XYZ segments ${Object.entries(k.segments || {}).map(([s, c]) => `${s} ${c}`).join(', ')}.`);
+    if (f.largestConsensusVsStatistical?.length) lines.push(`Largest consensus vs statistical: ${f.largestConsensusVsStatistical.map((p) => `${p.product} (${p.abcXyz}) ${sg(p.pct)}`).join('; ')}.`);
+    if (f.highestMape?.length) lines.push(`Highest MAPE: ${f.highestMape.map((p) => `${p.product} (${p.abcXyz}) ${p.mapePct}%`).join('; ')}.`);
+    const ex = exceptionsLine(f, 4);
+    if (ex) lines.push(ex);
+  }
+  return lines.join('\n');
+}
+
 /** what a typed question is about, in words, e.g. "sales order 249983" or "product HU-IVI-15 for customer 0003000050" */
 function aboutText(expl) {
   const id = String(expl.subjectId || '');
   if (expl.subjectType === 'ORDER') return `sales order ${id.replace(/^0+/, '')}`;
   if (expl.subjectType === 'COVERAGE') { const [p, c] = id.split(' / '); return `product ${p}${c ? ` for customer ${c}` : ''}`; }
   if (expl.subjectType === 'CAPACITY') return `resource ${id}`;
+  if (expl.subjectType === 'DEMAND') return id === 'all products' ? 'the demand plan' : `the demand plan of product ${id}`;
+  if (expl.subjectType === 'FORECAST') { const [p, l] = id.split(' @ '); return `the forecast of product ${p} at location ${l}`; }
   if (expl.subjectType === 'SHORTAGE') return `component ${id}`;
   return null; // the run
 }
@@ -329,7 +435,11 @@ async function forecastContext(expl, question, run, ctx) {
   return lines.length ? [head, ...lines].join('\n') : null;
 }
 
-async function narrate(expl, question, run, flag = 'B', range = null) {
+/**
+ * The agent message of an explanation: { q (request or question with the app's figures), ctx (IBP context) }; the
+ * same for a blocking answer (narrate) and a streamed one (agent-stream.js).
+ */
+async function prepare(expl, question, run, flag = 'B', range = null) {
   let ctx = ibpContext(run, expl.scenario, range);
   const fc = agentConfigured() ? await forecastContext(expl, question, run, ctx) : null;
   if (fc) ctx = `${ctx}\n${fc}`;
@@ -337,12 +447,20 @@ async function narrate(expl, question, run, flag = 'B', range = null) {
     : expl.subjectType === 'COVERAGE' && run ? coverageQuestion
     : run?.version_id && expl.subjectType === 'RUN' ? runSummaryQuestion
     : run && expl.subjectType === 'CAPACITY' ? capacityQuestion
-    : expl.subjectType === 'ORDER' ? orderQuestion : null;
+    : expl.subjectType === 'ORDER' ? orderQuestion
+    : expl.subjectType === 'FORECAST' ? forecastQuestion
+    : expl.subjectType === 'DEMAND' ? demandQuestion
+    : expl.subjectType === 'BRIEFING' ? briefingQuestion : null;
   const full = builder ? builder(expl, run, ctx) : defaultQuestion(expl, run);
   // typed questions (Flag T) never carry app figures: the question, what it is about and the IBP context only
   const sendFigures = SEND_APP_FIGURES && flag !== 'T';
   const built = sendFigures ? full : full.split('\n')[0]; // without app figures: the request line only
-  const q = question ? withQuestion(question, built, expl, ctx, !builder || builder === orderQuestion, sendFigures) : built;
+  const q = question ? withQuestion(question, built, expl, ctx, !builder || builder === orderQuestion || builder === forecastQuestion || builder === demandQuestion, sendFigures) : built;
+  return { q, ctx };
+}
+
+async function narrate(expl, question, run, flag = 'B', range = null) {
+  const { q, ctx } = await prepare(expl, question, run, flag, range);
   if (!agentConfigured()) return { narrative: template(expl), generatedBy: 'template (agent not configured)' };
   try {
     const { content } = await chat(q, ctx, agentUser(), flag);
@@ -364,9 +482,14 @@ function defaultQuestion(expl, run) {
   return {
     ORDER: `Why is order ${expl.subjectId} not delivered as requested, and what can I do?`,
     SHORTAGE: `Why is ${expl.subjectId} short and which customers are affected?`,
+    DEMAND: expl.subjectId === 'all products'
+      ? 'Summarise the exceptions of the demand plan for a demand planner: the most severe ones (forecast accuracy, bias, consensus vs statistical forecast, missing forecasts, demand not covered), why they occur and what to do, by ABC/XYZ segment; then how consensus demand compares with the statistical forecast.'
+      : `Explain the demand plan of product ${expl.subjectId} for a demand planner: how consensus demand compares with the statistical forecast, sales and marketing inputs and the planner's adjustments, the forecast accuracy and bias, and what to review.`,
+    FORECAST: `Why is the forecast of ${String(expl.subjectId).replace(' @ ', ' at location ')} confirmed late or not covered in ${run?.version_name || run?.version_id || 'this run'}, and what can I do?`,
     CAPACITY: `Why is ${expl.subjectId} overloaded?`,
+    BRIEFING: 'Brief the planner: what needs a decision today, why, and what to watch.',
     RUN: `Why did planning scenario ${expl.subjectId} produce this result compared with baseline?`,
   }[expl.subjectType] || 'Explain this planning result.';
 }
 
-module.exports = { ibpContext, narrate, template, agentConfigured, agentDestination, agentPath, maxChars, agentUser, chat, sendMessage };
+module.exports = { ibpContext, narrate, prepare, message, template, agentConfigured, agentDestination, agentPath, maxChars, agentUser, chat, sendMessage, sendMessageStream };

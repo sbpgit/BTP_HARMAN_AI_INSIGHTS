@@ -99,7 +99,7 @@ class RootCauseEngine {
   /** Who consumed a constrained component up to a given week, by customer (allocation view) */
   async allocation(scenario, product, location, uptoWeek) {
     const customers = await this.r.customers();
-    const pegs = (await this.r.pegs(scenario, { product, location })).filter((p) => n(p.need_week) <= uptoWeek);
+    const pegs = (await this.r.pegs(scenario, { product, location })).filter((p) => p.customer && n(p.need_week) <= uptoWeek); // sales orders (not forecast elements)
     const byCust = groupBy(pegs, (p) => p.customer);
     return Object.entries(byCust)
       .map(([c, rows]) => ({
@@ -297,6 +297,48 @@ class RootCauseEngine {
       },
       recs,
     };
+  }
+
+  /**
+   * Hours a resource is short per week: the late orders' short quantity traced to it (primary constraint events) ×
+   * hours per unit (routing; order-based: the capacity trace's time per unit of the product made on it); a week with late
+   * orders but no rate known: one shift. Order-based runs also count forecast confirmed late or not covered of the
+   * products made on the resource, in the last week it is full up to the forecast's week (production has to happen
+   * before). Returns { <week>: hours } with { orders, forecast } hours in total (not enumerable keys).
+   */
+  async shortfallByWeek(resource, events, drivers, scenario = null, rows = []) {
+    const routing = (await this.r.routing()).filter((x) => x.resource_id === resource);
+    const hpu = Object.fromEntries(routing.map((x) => [x.product_id, n(x.hours_per_unit)]));
+    for (const d of drivers) {
+      const made = d.component || d.product;
+      if (made && !hpu[made] && n(d.seconds_per_unit) > 0) hpu[made] = n(d.seconds_per_unit) / 3600;
+    }
+    const out = {}, noRate = new Set();
+    for (const e of events) {
+      const rate = hpu[e.constraint_product] || hpu[e.fg_product] || 0;
+      if (!rate) { noRate.add(e.constraint_week); continue; }
+      out[e.constraint_week] = (out[e.constraint_week] || 0) + n(e.component_shortfall_qty || e.fg_shortfall_qty) * rate;
+    }
+    for (const w of noRate) if ((out[w] || 0) < 0.5) out[w] = SHIFT_HOURS; // short, but no time per unit known: one shift
+    const orders = Object.values(out).reduce((t, h) => t + h, 0);
+    let forecast = 0;
+    const made = {}; // finished product → hours per unit on the resource (the product itself is made on it)
+    for (const d of drivers) if (d.product && (d.component === d.product || !d.component) && n(d.seconds_per_unit) > 0) made[d.product] = n(d.seconds_per_unit) / 3600;
+    const full = rows.filter((r) => r.unit === 'H' && r.week_date && n(r.utilization_pct) >= 99.5).sort((x, y) => String(x.week_date).localeCompare(String(y.week_date)));
+    if (scenario && full.length && Object.keys(made).length) {
+      const E = require('@sap/cds').entities('hx.ibp.explain');
+      const ff = await SELECT.from(E.ForecastFulfillment).columns('product', 'week_date', 'late_qty', 'uncovered_qty').where({ scenario, product: { in: Object.keys(made) } });
+      for (const f of ff) {
+        const q = n(f.late_qty) + n(f.uncovered_qty);
+        if (q <= 0 || !f.week_date) continue;
+        const wk = [...full].reverse().find((r) => String(r.week_date) <= String(f.week_date));
+        if (!wk) continue;
+        out[wk.week] = (out[wk.week] || 0) + q * made[f.product];
+        forecast += q * made[f.product];
+      }
+    }
+    Object.defineProperty(out, 'totals', { value: { orders, forecast }, enumerable: false });
+    return out;
   }
 
   /** Segments a capacity constraint over its weeks by driver class, with FG impact per class */
@@ -569,10 +611,43 @@ class RootCauseEngine {
       detail: `${fmt(story.totalHours)} h short across ${ranges(binding)} = ${Math.ceil(story.totalHours / SHIFT_HOURS)} extra day(s) at ${SHIFT_HOURS} h`,
       quantifiedBenefit: `Up to ${fmt(impact)} FG units / ${usd(impactUsd)} back on time`, feasibility: 'Medium-high',
     }, ...(story.worst?.recs || []).filter((r) => !r.lever.startsWith('Overtime'))] : [];
+    // a what-if the planner can preview and apply, only where the resource is short: the weeks late orders are traced
+    // to (primary constraint), with the hours short there (short quantity × hours per unit) in whole shifts of
+    // SHIFT_HOURS, at most capacityProposal.maxShiftsPerWeek (4) per week and maxWeeks (12) weeks, earliest first. A
+    // resource that is only full (the finite heuristic fills capacity to 100 %) gets no proposal: more capacity there
+    // would not bring an order forward. Target: the version of the run shown (Base Version included); a run without an
+    // IBP version: the planning area's what-if version (cds.requires.ibp.whatIf.<area>, default PV0003)
+    const cdsEnv = require('@sap/cds').env.requires?.ibp || {};
+    const sc = await this.r.scenario(scenario);
+    const whatIf = { OBP7F: 'PV0003', ...(cdsEnv.whatIf || {}) };
+    const target = sc?.version_id || (String(sc?.ID).endsWith('_BEFORE') ? null : whatIf[sc?.planning_area]) || null; // a kept "before" run: no action
+    const lim = { maxWeeks: 12, maxShiftsPerWeek: 4, ...(cdsEnv.capacityProposal || {}) };
+    const shortWeeks = await this.shortfallByWeek(resource, events, drivers, scenario, rows);
+    const weekRows = rows.filter((r) => r.unit === 'H' && r.week_date && (shortWeeks[r.week] || 0) >= 0.5)
+      .sort((x, y) => String(x.week_date).localeCompare(String(y.week_date))).slice(0, lim.maxWeeks);
+    const extraOf = (h) => Math.min(Math.ceil(h / SHIFT_HOURS), lim.maxShiftsPerWeek) * SHIFT_HOURS;
+    const shortTotal = sum(weekRows, (r) => shortWeeks[r.week]);
+    const proposedAction = weekRows.length ? {
+      id: `cap-${resource}-${weekRows[0].week_date}`, type: 'ADJUST_CAPACITY', resource, location: rows[0].location || null, unit: 'h',
+      planningArea: sc?.planning_area || null, targetVersion: target, scenario,
+      basis: `${fmt(shortTotal)} h short in the ${weekRows.length} week(s) below` +
+        `${Object.keys(shortWeeks).length > weekRows.length ? ` (${Object.keys(shortWeeks).length} weeks short in all)` : ''}; ` +
+        `cause, over all weeks: ${[shortWeeks.totals.orders >= 0.5 && `late sales orders traced to ${resource}: ${fmt(shortWeeks.totals.orders)} h`,
+        shortWeeks.totals.forecast >= 0.5 && `forecast confirmed late or not covered of products made on it: ${fmt(shortWeeks.totals.forecast)} h`].filter(Boolean).join('; ')}; ` +
+        `proposal: the hours short per week in whole shifts of ${SHIFT_HOURS} h (at most ${lim.maxShiftsPerWeek} per week, ${lim.maxWeeks} weeks)`,
+      weeks: weekRows.map((r) => ({ weekOf: r.week_date, load: n(r.constrained_load_hours), available: n(r.available_hours), short: Math.round(shortWeeks[r.week] * 10) / 10,
+        proposed: Math.round((n(r.available_hours) + extraOf(shortWeeks[r.week])) * 10) / 10 })),
+    } : null;
+    // why there is no proposal (shown under the answer instead of the card)
+    const noProposal = proposedAction ? null : events.length
+      ? `Late orders are traced to ${resource}, but the hours short could not be measured in weeks with hour-based capacity; no capacity proposal.`
+      : rows.some((r) => n(r.utilization_pct) >= 99.5)
+        ? `${resource} is full in ${rows.filter((r) => n(r.utilization_pct) >= 99.5).length} week(s), but no late sales order or late forecast is traced to it: the finite heuristic fills capacity up to 100 %, and the demand fits. More capacity here would not bring an order forward, so there is no capacity proposal.`
+        : null;
     return {
       subjectType: 'CAPACITY', subjectId: resource, scenario, headline, rootCauses, recommendations: dedupe(recommendations),
       facts: {
-        resource, segments: story?.segments || [], worstWeek: story?.worst?.facts || null, peakWeekTrace: trace,
+        resource, segments: story?.segments || [], worstWeek: story?.worst?.facts || null, peakWeekTrace: trace, proposedAction, noProposal,
         profile: rows.map((r) => ({ week: r.week, weekOf: r.week_date || undefined, avail: n(r.available_hours), load: n(r.constrained_load_hours), demandLoad: n(r.unconstrained_load_hours) })),
       },
     };
@@ -679,6 +754,48 @@ class RootCauseEngine {
         forecast: gaps.filter((g) => g.forecast_algorithm || g.ts_property).map((g) => ({
           customer: g.customer, algorithm: g.forecast_algorithm, timeSeriesProperty: g.ts_property, mapePct: g.forecast_mape == null ? null : n(g.forecast_mape),
         })) },
+    };
+  }
+
+  /**
+   * Order-based run: why the open forecast of a product at a location is confirmed late or not covered (IBP's forecast
+   * fulfilment per week), and which traced resources that make the product or a component of it are full in the weeks
+   * up to then (the run fills forecast after sales orders of higher priority).
+   */
+  async explainForecast(scenario, product, location) {
+    const [rows, sc] = await Promise.all([this.r.forecastFulfilment(scenario, product, location), this.r.scenario(scenario)]);
+    if (!rows.length) throw Object.assign(new Error(`No open forecast for ${product} at ${location} in ${scenario}${this.r.range ? ' in the selected date range' : ''}`), { code: 404 });
+    const open = sum(rows, (r) => r.open_qty), onTime = sum(rows, (r) => r.on_time_qty), late = sum(rows, (r) => r.late_qty), uncovered = sum(rows, (r) => r.uncovered_qty);
+    const issues = rows.filter((r) => n(r.late_qty) + n(r.uncovered_qty) > 0.5);
+    const first = issues[0]?.week_date || null, last = issues.at(-1)?.week_date || null;
+    // resources making it that are full (≥ 99.5%) from 8 weeks before the first late week to the last one
+    const from = first ? new Date(Date.parse(first) - 56 * 864e5).toISOString().slice(0, 10) : null;
+    const full = [];
+    if (first) {
+      for (const res of await this.r.makingResources(scenario, product)) {
+        const weeks = (await this.r.capacity(scenario, res)).filter((w) => w.week_date >= from && w.week_date <= last && n(w.utilization_pct) >= 99.5);
+        if (weeks.length) full.push({ resource: res, location: weeks[0].location, unit: weeks[0].unit, weeks: weeks.map((w) => ({ weekOf: w.week_date, utilizationPct: n(w.utilization_pct), load: n(w.constrained_load_hours), available: n(w.available_hours) })) });
+      }
+      full.sort((a, b) => b.weeks.length - a.weeks.length);
+    }
+    const pct = open ? Math.round((1000 * onTime) / open) / 10 : 100;
+    const headline = `${product} at ${location}: ${fmt(late)} of ${fmt(open)} open forecast confirmed late` + (uncovered > 0.5 ? ` and ${fmt(uncovered)} not covered` : '') +
+      ` (${pct}% on time)` + (first ? `, first in ${cwLabel(first)}` : '') + (full.length ? `; ${full.map((f) => f.resource).join(', ')} at full capacity before then.` : '.');
+    let rank = 0;
+    const rootCauses = full.slice(0, 3).map((f) => ({ rank: ++rank, type: 'CAPACITY', object: f.resource, location: f.location, bomLevel: null, week: null,
+      impactFgQty: null, impactUsd: null,
+      driver: `at or over 100% in ${f.weeks.length} week(s) from ${cwLabel(f.weeks[0].weekOf)} to ${cwLabel(f.weeks.at(-1).weekOf)}, while the forecast of ${product} at ${location} is late`,
+      evidence: 'IBP capacity (CAPACITYAVAILABLEFIN vs CAPACITYCONS) of resources making the product or its components' }));
+    if (!rootCauses.length && issues.length) {
+      rootCauses.push({ rank: 1, type: 'LATE', object: product, location, bomLevel: null, week: null, impactFgQty: Math.round(late + uncovered), impactUsd: null,
+        driver: 'no resource making it is at full capacity in the app\'s traced resources; the run fills forecast after sales orders and higher forecast priority classes',
+        evidence: 'IBP forecast fulfilment (FORECASTCONSTRINTIME / FORECASTCONSTRLATE)' });
+    }
+    return {
+      subjectType: 'FORECAST', subjectId: `${product} @ ${location}`, scenario, headline, rootCauses, recommendations: [],
+      facts: { planningRun: sc?.description, product, location, openForecast: open, onTime, late, notCovered: uncovered, firstIssueWeekOf: first, lastIssueWeekOf: last,
+        weeksWithIssues: issues.slice(0, 26).map((r) => ({ weekOf: r.week_date, open: n(r.open_qty), onTime: n(r.on_time_qty), late: n(r.late_qty), notCovered: n(r.uncovered_qty) })),
+        fullResources: full.map((f) => ({ ...f, weeks: f.weeks.slice(0, 12) })) },
     };
   }
 

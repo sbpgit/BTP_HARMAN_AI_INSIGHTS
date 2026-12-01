@@ -213,7 +213,9 @@ function buildPegging({ demands, receipts, forecasts = [], today = new Date().to
     return v;
   };
   const byOrder = reqs.filter((q) => q.source === 'SALES_ORDER').reduce((m, q) => ((m[q.orderId] ||= []).push(q), m), {});
-  const coverage = (orderId, comp, compLoc, classify) => {
+  // allKinds: classify is also asked for receipts other than production (e.g. purchases on a supplier capacity);
+  // it returns null to keep the receipt's own kind
+  const coverage = (orderId, comp, compLoc, classify, allKinds = false) => {
     const isComp = (x) => x.product === comp && (!compLoc || x.location === compLoc);
     const compKey = compLoc ? at(comp, compLoc) : null;
     const usesComp = (i) => (compKey ? at(i.product, i.location) === compKey : i.product === comp) || reaches(at(i.product, i.location), comp, compKey);
@@ -230,7 +232,7 @@ function buildPegging({ demands, receipts, forecasts = [], today = new Date().to
       for (const { receipt: r, qty } of q.links) {
         const u = (ou * qty) / q.qty;
         if (isComp(q)) {
-          const why = r.kind === 'PRODUCTION' ? classify(r) : r.kind;
+          const why = r.kind === 'PRODUCTION' ? classify(r) : (allKinds && classify(r)) || r.kind;
           if (why === 'ON') on += u; else add(why, r.product, r.location, u);
           continue;
         }
@@ -250,7 +252,7 @@ function buildPegging({ demands, receipts, forecasts = [], today = new Date().to
         if (hi - lo < 1e-9) continue;
         const r = l.receipt, len = hi - lo, u = len * ouPerUnit;
         if (isComp(q)) {
-          const why = r.kind === 'PRODUCTION' ? classify(r) : r.kind;
+          const why = r.kind === 'PRODUCTION' ? classify(r) : (allKinds && classify(r)) || r.kind;
           if (why === 'ON') on += u; else add(why, r.product, r.location, u);
           continue;
         }

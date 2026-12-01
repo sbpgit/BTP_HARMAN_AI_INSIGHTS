@@ -89,8 +89,11 @@ const MAKES = new Set(['INHPLANORD', 'PRODORD', 'PRODUCTION']);
  * The pegging rows in the shapes the capacity trace needs (pure; unit-tested):
  *  - shares: { supplyId: [{ order_id, pegged_qty, order_units }] } for the app's supply IDs (e.g. 'INHPLANORD 3226781');
  *    order_id is the app's sales order ID, or 'FC:<product>@<location>@<week>' for forecast
- *  - coverage(orderId, comp, compLoc, classify): how a sales order is covered for one component, in sales order units,
- *    as the rebuilt pegging's coverage(): { on, reasons: [{ why, product, location, units }] }
+ *  - coverage(orderId, comp, compLoc, classify, allKinds): how a sales order is covered for one component, in sales order
+ *    units, as the rebuilt pegging's coverage(): { on, reasons: [{ why, product, location, units }] }; allKinds: classify
+ *    is also asked for purchases (supplier capacities), null keeps their own kind
+ *  - trace(id, …): pegging trace of a sales order, or of a forecast element ('FC#<element number>')
+ *  - forecastElements(localDay): IBP's forecast orders with the day they are pegged to and their first-level supply
  * supplyIds: the app's supply IDs; orderIdOf(ext, item): the app's sales order ID; monday(date): week start.
  */
 function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
@@ -110,7 +113,9 @@ function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
   for (const r of rows) {
     const order = primaryOf(r);
     if (!order) continue;
-    if (!order.startsWith('FC:')) (byOrder.get(order) || byOrder.set(order, []).get(order)).push(r);
+    // sales orders by the app's order ID; forecast elements (IBP's forecast orders) as 'FC#<element number>' for their trace
+    const traceKey = order.startsWith('FC:') ? `FC#${r.PrimaryDemandDocInt}` : order;
+    (byOrder.get(traceKey) || byOrder.set(traceKey, []).get(traceKey)).push(r);
     const sid = supplyIdOf(r);
     if (!sid) continue;
     const list = (shares[sid] ||= []);
@@ -119,7 +124,7 @@ function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
     x.order_units += Number(r.AffectedPrimaryDemandQuantity) || 0;
   }
 
-  const coverage = (orderId, comp, compLoc, classify) => {
+  const coverage = (orderId, comp, compLoc, classify, allKinds = false) => {
     const list = byOrder.get(orderId) || [];
     const key = (t, n) => `${t}|${n}`;
     const isComp = (r) => r.SupplyProductID === comp && (!compLoc || r.SupplyLocationID === compLoc);
@@ -145,7 +150,11 @@ function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
         const sid = supplyIdOf(r);
         const why = sid ? classify(sid) : 'OTHER_RESOURCE';
         if (why === 'ON') on += u; else add(why, r, u);
-      } else add(STOCKISH[r.SupplyDocType] || r.SupplyDocType, r, u);
+      } else {
+        const sid = allKinds ? supplyIdOf(r) : null;
+        const why = (sid && classify(sid)) || STOCKISH[r.SupplyDocType] || r.SupplyDocType;
+        if (why === 'ON') on += u; else add(why, r, u);
+      }
     }
     // the order's units that never need the component: they end higher up its chain (e.g. stock of the finished product)
     for (const r of list) {
@@ -195,7 +204,7 @@ function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
       done.add(sk);
       for (const c of childrenOf.get(sk) || []) walk(c, node, depth + 1, bom + (MAKES.has(r.SupplyDocType) ? 1 : 0));
     };
-    const top = list.filter((r) => r.DemandDocType === 'SD_ITM' && r.NetworkPeggingLevel <= 1);
+    const top = list.filter((r) => (r.DemandDocType === 'SD_ITM' || r.DemandDocType === 'FCST') && r.NetworkPeggingLevel <= 1);
     for (const r of (top.length ? top : list.filter((x) => x.NetworkPeggingLevel === Math.min(...list.map((y) => y.NetworkPeggingLevel))))) walk(r, null, 0, 0);
     const covered = pegs.filter((p) => !p.parent_peg_id).reduce((s0, p) => s0 + p.pegged_qty, 0);
     if (qty - covered > 0.5) pegs.push({ peg_id: `${tag}${orderId}-${++n}`.slice(0, 40), parent_peg_id: null, order_id: orderId, peg_depth: 0, bom_level: 0,
@@ -235,7 +244,21 @@ function fromIbpPegging(rows, { supplyIds, orderIdOf, monday, orderQty }) {
     return { pegs, events };
   };
 
-  return { shares, coverage, trace };
+  /**
+   * Forecast elements (IBP's forecast orders, element number = PrimaryDemandDocInt): product, location, the day the
+   * element is pegged to (IBP keeps no other date for it: not its original forecast week, so no lateness per element),
+   * the quantity its first-level supply covers, and that supply. [{ order_id: 'FC#<n>', element_id, product, location, date, qty, supply }]
+   */
+  const forecastElements = (localDay) => [...byOrder.entries()].filter(([k]) => k.startsWith('FC#')).map(([k, list]) => {
+    const top = list.filter((r) => r.DemandDocType === 'FCST' && r.NetworkPeggingLevel <= 1);
+    const first = (top[0] || list[0]);
+    const iso = isoOf(first.PrimDemandPeggedDateTime);
+    const sup = [...new Set(top.map((r) => (r.SupplyDocType === 'STOCK' ? 'Stock on hand' : supplyIdOf(r) || `${r.SupplyDocType} ${noZeros(r.SupplyDocExt) || r.SupplyDocInt}`)))];
+    return { order_id: k, element_id: k.slice(3), product: first.PrimaryDemandProductID, location: first.PrimaryDemandLocationID,
+      date: iso ? localDay(iso) : null, qty: Math.round(top.reduce((t, r) => t + (Number(r.PeggedSupplyQuantity) || 0), 0) * 100) / 100, supply: sup.join(', ').slice(0, 80) };
+  }).filter((e) => e.qty > 0);
+
+  return { shares, coverage, trace, forecastElements };
 }
 
 module.exports = { detailedPeggingFromIBP, fromIbpPegging, snapshotId };

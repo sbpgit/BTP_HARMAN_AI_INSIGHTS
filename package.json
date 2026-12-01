@@ -18,14 +18,16 @@
   },
   "devDependencies": {
     "@cap-js/cds-test": "^1",
-    "@cap-js/sqlite": "^3"
+    "@cap-js/sqlite": "^3",
+    "docx": "^9.16.1"
   },
   "scripts": {
     "start": "cds-serve",
     "watch": "cds watch",
     "test": "node --test test/*.test.js",
     "check:ai": "node scripts/check-ai.js",
-    "debug:sync": "node scripts/debug-sync.js"
+    "debug:sync": "node scripts/debug-sync.js",
+    "docs:rules": "node docs/rules/build-rules-doc.js"
   },
   "cds": {
     "requires": {
@@ -46,6 +48,47 @@
         },
         "[production]": {
           "kind": "xsuaa"
+        },
+        "[roles]": {
+          "kind": "mocked",
+          "users": {
+            "dan": {
+              "password": "dan",
+              "roles": [
+                "DemandPlanner"
+              ]
+            },
+            "sam": {
+              "password": "sam",
+              "roles": [
+                "SupplyPlanner"
+              ]
+            },
+            "dee": {
+              "password": "dee",
+              "roles": [
+                "DeploymentPlanner"
+              ]
+            },
+            "tom": {
+              "password": "tom",
+              "roles": [
+                "TransportPlanner"
+              ]
+            },
+            "ada": {
+              "password": "ada",
+              "roles": [
+                "Admin"
+              ]
+            },
+            "val": {
+              "password": "val",
+              "roles": [
+                "Viewer"
+              ]
+            }
+          }
         }
       },
       "ibp": {
@@ -55,6 +98,8 @@
         "scenarioPath": "/sap/opu/odata4/ibp/api_scenario/srvd_a2x/ibp/api_scenario/0001",
         "salesPath": "/sap/opu/odata4/ibp/api_sales/srvd_a2x/ibp/api_sales/0001",
         "jobDestination": "IBPExternal_JOBS",
+        "planningRunDestination": "IBPExternal",
+        "_planningRunDestination": "what-if planning runs are started with this destination: its user must write the planning version (planning data SAP_COM_0720) and schedule jobs (SAP_COM_0326); reading run jobs uses jobDestination",
         "planningRunTemplate": "/IBP/RM_CONFIRMATION_RUN_V2",
         "updatedWithinDays": 30,
         "timeZone": "Europe/Berlin",
@@ -68,21 +113,41 @@
           "weeksAhead": 26,
           "lookbackDays": 30,
           "runs": [
-            { "code": "INF", "label": "Infinite heuristic", "jobText": "S&OP Operator - 101", "reference": true },
-            { "code": "FIN", "label": "Finite heuristic", "jobText": "S&OP Operator - 106", "default": true },
-            { "code": "OPT", "label": "Optimizer", "jobText": "S&OP Operator - 102" }
+            {
+              "code": "INF",
+              "label": "Infinite heuristic",
+              "jobText": "S&OP Operator - 101",
+              "reference": true
+            },
+            {
+              "code": "FIN",
+              "label": "Finite heuristic",
+              "jobText": "S&OP Operator - 106",
+              "default": true
+            },
+            {
+              "code": "OPT",
+              "label": "Optimizer",
+              "jobText": "S&OP Operator - 102"
+            }
           ],
           "keyFigures": {
-            "demand": "CONSENSUSDEMAND", "covered": "CONSTRAINEDDEMAND", "production": "PRODUCTION", "receipts": "TOTALRECEIPT",
-            "dependentDemand": "DEPENDENTDEMAND", "projectedStock": "PROJECTEDINVENTORY", "safetyStock": "SAFETYSTOCK",
-            "capacity": "CAPASUPPLY", "capacityUsage": "PCAPAUSAGE"
+            "demand": "CONSENSUSDEMAND",
+            "covered": "CONSTRAINEDDEMAND",
+            "production": "PRODUCTION",
+            "receipts": "TOTALRECEIPT",
+            "dependentDemand": "DEPENDENTDEMAND",
+            "projectedStock": "PROJECTEDINVENTORY",
+            "safetyStock": "SAFETYSTOCK",
+            "capacity": "CAPASUPPLY",
+            "capacityUsage": "PCAPAUSAGE"
           },
           "_note": "Runs plan in scenarios; the API reads a scenario by the job's simulation ID once it is shared with the business user of the SAP_COM_0720 arrangement. Other runs are compared with the reference run."
         },
         "detailedPegging": {
           "enabled": true,
           "idPrefix": "BTPEXPL",
-          "_note": "Capacity trace from IBP's own detailed pegging (Analyze Supply Usage): the app keeps one snapshot definition per planning area and version (BTPEXPL_<area>_<version>, /IBP/API_TRANSACTIONAL_SNPSHT), recalculates it on every load and reads its rows (/IBP/API_DETAILEDPEGGING, SAP_COM_0A72). Snapshots of others (e.g. the AI agent's OBPAI_…) are not used. enabled: false = rebuilt pegging."
+          "_note": "Capacity trace from IBP's own detailed pegging (Analyze Supply Usage): the app keeps one snapshot definition per planning area and version (BTPEXPL_<area>_<version>, /IBP/API_TRANSACTIONAL_SNPSHT), recalculates it on every load and reads its rows (/IBP/API_DETAILEDPEGGING, SAP_COM_0A72). Snapshots of others (e.g. the AI agent's OBPAI_\u2026) are not used. enabled: false = rebuilt pegging."
         },
         "capacity": {
           "period": "PERIODID4_TSTAMP",
@@ -112,6 +177,12 @@
             "unconstrainedLoad": "CAPACITYCONS"
           },
           "_note": "Used only by the time-series syncFromIBP. Resource key figures are OBP7F's; the component key figures are still placeholders. Order-based data (syncOrdersFromIBP) does not use this mapping"
+        },
+        "modelRecommendations": {
+          "destination": null,
+          "url": "https://ibp_tsp.cfapps.us10-001.hana.ondemand.com",
+          "path": "/api/dp/forecast-recommendations/changes",
+          "_note": "on BTP set destination (e.g. IBP_TSP, with authentication) instead of url"
         }
       }
     },

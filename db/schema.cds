@@ -20,6 +20,7 @@ entity Scenarios {
       simulation    : String(40);   // time-series run: scenario / simulation ID it planned in (job parameter S_SIMUL)
       scenario_name : String(80);   // time-series run: IBP scenario name (e.g. S_FINITE)
       not_planned   : String(500);  // order-based run: sales orders IBP has not planned yet (no confirmation from a planning run), left out
+      forecast_info : String(500);  // order-based run: why forecast fulfilment is not available (IBP could not provide it), null = read
       changed_after_run : LargeString; // order-based run: sales orders changed in S/4 after the planning run, left out until the next run
       load_version  : Integer;      // order-based run: version of what the load stored (see OBP_LOAD_VERSION); older runs are loaded again
       planning_start : Date;        // order-based run: first day the run plans from (planning date moved by the reference day)
@@ -128,6 +129,39 @@ entity ComponentShortages {
 }
 
 /** Time-series runs: consensus demand vs constrained (covered) demand per product, customer and week */
+/**
+ * Order-based run: open forecast per product, location and week of the forecast, and how the run fulfils it (IBP key
+ * figures summed over the forecast priority classes): on time, late, and not covered (open − on time − late)
+ */
+entity ForecastFulfillment {
+  key scenario      : String(30);
+  key product       : String(40);
+  key location      : String(20);
+  key week_date     : Date;
+      week          : Integer;
+      open_qty      : Decimal(15, 2);
+      on_time_qty   : Decimal(15, 2);
+      late_qty      : Decimal(15, 2);
+      uncovered_qty : Decimal(15, 2);
+}
+
+/**
+ * Order-based run: IBP's forecast elements (forecast orders) of the products and locations with forecast not on time,
+ * from IBP's detailed pegging: the day each is pegged to (IBP keeps no other date for an element), the quantity its
+ * first-level supply covers and that supply. Their pegging traces are in Pegging (order_id 'FC#<element_id>').
+ */
+entity ForecastElements {
+  key scenario    : String(30);
+  key element_id  : String(20);
+      product     : String(40);
+      location    : String(20);
+      pegged_date : Date;
+      week_date   : Date;
+      week        : Integer;
+      qty         : Decimal(15, 2);
+      supply      : String(80);
+}
+
 entity DemandCoverage {
   key scenario      : String(30);
   key product       : String(40);
@@ -254,6 +288,69 @@ entity MasterNames {
 }
 
 /** Audit trail of generated explanations (facts + narrative) */
+/** What-if changes written to IBP from the app (audit and Undo): one row per change, with the days written and their
+    previous values */
+entity WhatIfChanges : managed {
+  key ID            : UUID;
+      planning_area : String(20);
+      version       : String(20);    // the version changed: the one selected in the app (e.g. PV0003 or __BASELINE)
+      resource      : String(40);
+      kind          : String(30);    // ADJUST_CAPACITY
+      status        : String(20);    // WRITTEN | REJECTED | UNDONE | UNDO_REJECTED
+      changed_by    : String(80);
+      undone_by     : String(80);
+      weeks         : LargeString;   // the change per week (hours)
+      written       : LargeString;   // the days written (before / after)
+      originals     : LargeString;   // the days' previous adjustment (null = none), for Undo
+      messages      : String(1000);  // IBP's messages
+      job_name      : String(40);    // planning run started on the version
+      job_count     : String(20);
+      snapshot      : String(30);    // the stored run as it was before the planning run (compared with the new run)
+}
+
+/**
+ * What a planner did with an exception (approve, write back, dismiss, reopen); scope: the run (scenario ID) or the
+ * demand plan (DP:<planning area>), key: the exception's stable key (type|object). No row: open.
+ */
+entity ExceptionStatus : managed {
+  key scope      : String(40);
+  key ekey       : String(120);
+      status     : String(12);    // OPEN | APPROVED | WRITTEN | DISMISSED
+      note       : String(500);   // what was approved / why dismissed
+      change_id  : String(36);    // the WhatIfChanges entry when written back
+      title      : String(200);   // the exception as shown, for the log
+      value      : Decimal(15, 2); // value at risk when known
+      currency   : String(5);
+}
+
+/**
+ * Auto-approve rules (Admin): per action type, on / off and the confidence threshold; when on, open recommendations
+ * of that type at or above the threshold are approved by the agent (demand plan adjustments written to IBP), logged
+ * like a planner's decision. Capacity changes and model reviews are never automatic.
+ */
+entity AutoApproveRules : managed {
+  key kind      : String(12);   // OVERRIDE | CLEANSE | MOVE | MASTERDATA
+      enabled   : Boolean default false;
+      threshold : Integer default 90;
+}
+
+/**
+ * Forecast model assignments adopted from a model simulation (demand planner): models for months 1–3 and 4–9, with
+ * the back-tested error before (IBP's current forecast error) and after. Model assignment is IBP master data: it is
+ * recorded here and applied in IBP (pending).
+ */
+entity ModelAssignments : cuid, managed {
+  planning_area : String(20);
+  product       : String(40);
+  model_short   : String(10);
+  model_long    : String(10);
+  alpha         : Decimal(4, 2);
+  error_now     : Decimal(6, 1);   // IBP's forecast error (MAPE) today
+  error_short   : Decimal(6, 1);   // back-tested, months 1–3
+  error_long    : Decimal(6, 1);   // back-tested, months 4–9
+  status        : String(12);      // PENDING (to apply in IBP) | APPLIED
+}
+
 entity Explanations : cuid, managed {
   scenario     : String(30);
   subject_type : String(20);  // ORDER | SHORTAGE | CAPACITY | RUN | QUESTION
@@ -263,4 +360,19 @@ entity Explanations : cuid, managed {
   narrative    : LargeString;
   facts        : LargeString; // JSON evidence the narrative was grounded on
   generated_by : String(80);
+}
+
+/**
+ * What changed since the last run: the issues of a workspace (scope: workspace, planning type and run) as seen in the
+ * current run (gen current) and the one before (gen previous); a new run moves current to previous (srv/lib/changes.js).
+ */
+entity ItemSnapshots {
+  key scope    : String(80);
+  key gen      : String(10);    // current | previous
+  key ekey     : String(200);
+      run      : String(60);    // the run (its finish time) or the day (demand plan) the issues belong to
+      title    : String(300);
+      severity : String(10);
+      impact   : Decimal(17, 2);
+      seen_at  : Timestamp;
 }

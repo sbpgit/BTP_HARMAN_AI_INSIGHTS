@@ -20,6 +20,7 @@ const cds = require('@sap/cds');
 const LOG = cds.log('ibp');
 const { internal: { cfg, get, localDay, JOBS, lit, v2date, paramMap, insertInBatches, sameRun, deleteRun, dbRead } } = require('./ibp-connector');
 const { monday, weekOf } = require('./ibp-pegging');
+const { excludedProduct } = require('./products');
 const memlog = require('./memlog');
 
 const ts = () => cfg().timeSeries || {};
@@ -98,7 +99,7 @@ async function findRuns(pa) {
       tried.add(key);
       if (!(await readable(pa, version, simulation))) continue; // e.g. scenario not shared
       found = {
-        ...run, simulation, version, finishedAt: v2date(j.JobEndDateTime), planningUnit: p.S_PL_UNT || null,
+        ...run, simulation, version, finishedAt: v2date(j.JobEndDateTime), startedAt: v2date(j.JobStartDateTime || j.JobEndDateTime), planningUnit: p.S_PL_UNT || null,
         scenarioName: scenarioFor(scenarios || [], simulation)?.IBPScenarioName || null,
       };
       break;
@@ -112,7 +113,7 @@ async function findRuns(pa) {
  * Version of what a time-series load stores: a stored run from an older version is loaded again once, even without a
  * new run (2: capacity trace with the time per unit)
  */
-const TS_LOAD_VERSION = 2;
+const TS_LOAD_VERSION = 4; // 3: test / template products (IBP…, 0000…, VEH…, SBP…) left out; 4: read from the run's planning start
 
 /**
  * What to do with a configured run on open / refresh / reload, given what is stored for it:
@@ -284,16 +285,21 @@ async function loadRun(pa, r, forecast = new Map(), baseUsage = null, prodRes = 
   const k = { ...KF, ...(t.keyFigures || {}) };
   const period = t.period || 'PERIODID4_TSTAMP';
   const scenario = `${pa}_${r.code}`.slice(0, 30);
-  const from = horizonStart(t);
+  // read from the run's planning start (the week the job ran in), not before: weeks already over when it ran cannot get
+  // supply from it, so their demand would count as not covered even in the infinite run
+  const runWeek = r.startedAt || r.finishedAt ? monday(localDay(r.startedAt || r.finishedAt)) : null;
+  const from = runWeek && runWeek > horizonStart(t) ? runWeek : horizonStart(t);
   const to = horizonEnd(t, from);
   const opt = { version: r.version, simulation: r.simulation, from, to };
   const unit = t.filterByPlanningUnit !== false ? r.planningUnit : null;
-  const [demAll, stock, capAll] = await Promise.all([
+  const [demRead, stockRead, capAll] = await Promise.all([
     get(query(pa, `PRDID,CUSTID,${k.demand},${k.covered}`, opt)),
     get(query(pa, `PRDID,LOCID,${k.production},${k.receipts},${k.dependentDemand},${k.projectedStock},${k.safetyStock}`,
       { ...opt, filter: unit && `PLUNITID eq '${esc(unit)}'` })),
     get(query(pa, `RESID,LOCID,${k.capacity},${k.capacityUsage}`, opt)),
   ]);
+  // test / template products (products.js: IBP…, 0000…, VEH…, SBP…) are left out of demand, stock and the capacity trace
+  const demAll = demRead.filter((x) => !excludedProduct(x.PRDID)), stock = stockRead.filter((x) => !excludedProduct(x.PRDID));
   // only what the run planned: products and locations of its planning unit
   const products = new Set(stock.map((x) => x.PRDID));
   const locations = new Set(stock.map((x) => x.LOCID));

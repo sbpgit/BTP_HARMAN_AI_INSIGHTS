@@ -16,6 +16,7 @@
 const cds = require('@sap/cds');
 const LOG = cds.log('ibp');
 const { buildPegging, balanceSeries, weekOf, monday } = require('./ibp-pegging');
+const { excludedProduct } = require('./products');
 const { detailedPeggingFromIBP, fromIbpPegging } = require('./ibp-detailed-pegging');
 const noZerosOf = (v) => String(v ?? '').replace(/^0+/, '');
 const memlog = require('./memlog');
@@ -267,7 +268,7 @@ const dbRead = (q) => cds.tx((tx) => tx.run(q));
  * pegged like IBP's own pegging; 8: loads with a failed or empty read are marked incomplete (load_version 0) and loaded
  * again on the next open)
  */
-const OBP_LOAD_VERSION = 12; // 9: planning start of the run (reference day); 10: capacity trace from IBP's detailed pegging; 11: pegging trace and gating factors from it; 12: "planned order" in stored cause texts, order attributes (delivery priority, sold-to, sales org, …) (stored sales orders are kept: lockToRun)
+const OBP_LOAD_VERSION = 13; // 9: planning start of the run (reference day); 10: capacity trace from IBP's detailed pegging; 11: pegging trace and gating factors from it; 12: "planned order" in stored cause texts, order attributes (delivery priority, sold-to, sales org, …); 13: supplier capacity trace (purchases per sales order), forecast fulfilment and forecast elements (stored sales orders are kept: lockToRun)
 
 /** the app's run ID of an order-based version, e.g. OBP7F_BASELINE */
 const obpScenarioId = (pa, version) => `${pa}_${String(version).replace(/^_+/, '')}`.slice(0, 30);
@@ -433,6 +434,9 @@ async function syncOrdersFromIBP(args = {}) {
       groups.length ? hasPlanningData(pa, version) : null,
     ]);
     decision = obpDecision(stored, groups, job, planningData);
+    // the detailed view asks for IBP's detailed pegging: a run stored without it (loaded by the workspaces) is loaded again
+    const pegWanted = args.detailedPegging !== false && cfg().detailedPegging?.enabled !== false;
+    if (decision.action === 'keep' && pegWanted && !/IBP detailed pegging/.test(stored.description || '')) decision = { action: 'load', reason: 'detailed-pegging-wanted', job: job || undefined };
     if (decision.action === 'keep' && (stored.load_version ?? 1) < OBP_LOAD_VERSION) decision = { action: 'load', reason: stored.load_version === 0 ? 'stored-incomplete' : 'stored-by-older-app', job: job || undefined };
     LOG.info(`${stored.ID}: ${decision.action}${decision.reason ? ` (${decision.reason})` : ''}`);
     if (decision.action === 'keep') return storedOrders(stored, decision.reason);
@@ -449,7 +453,7 @@ async function syncOrdersFromIBP(args = {}) {
   }
 }
 
-async function loadOrders({ planningArea, versionId, simulationVersionId } = {}, mem, knownJob, prev = null) {
+async function loadOrders({ planningArea, versionId, simulationVersionId, detailedPegging } = {}, mem, knownJob, prev = null) {
   const c = cfg();
   const pa = planningArea || c.planningArea;
   const version = versionId || '__BASELINE';
@@ -457,7 +461,9 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
   const esc = (v) => String(v).replace(/'/g, "''");
   let filter = `PlanningAreaID eq '${esc(pa)}' and VersionID eq '${esc(version)}'`;
   if (simulationVersionId != null) filter += ` and SimulationVersionID eq ${Number(simulationVersionId)}`;
-  const items = await get(`${base}/IBPSlsDocItem?$filter=${encodeURIComponent(filter)}&$expand=_IBPSlsDocScheduleLine,_IBPSlsDocConfirmation,_IBPSlsDocFieldCatalog`);
+  // sales orders of test / template products (products.js: IBP…, 0000…, VEH…, SBP…) are left out
+  const items = (await get(`${base}/IBPSlsDocItem?$filter=${encodeURIComponent(filter)}&$expand=_IBPSlsDocScheduleLine,_IBPSlsDocConfirmation,_IBPSlsDocFieldCatalog`))
+    .filter((i) => !excludedProduct(i._IBPSlsDocScheduleLine?.[0]?.ProductID));
   mem.step('sales orders read', `${items.length} items`);
 
   // nothing to explain: do not create an empty run
@@ -532,8 +538,11 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
   const optional = (what, p, warn) => p.catch((e) => { notRead.push(what); LOG.warn(`${warn} (${e.cause?.response?.status ?? e.message})`); return []; });
   // IBP's own detailed pegging (the app's snapshot, recalculated now) for the capacity trace; when it cannot be read the
   // rebuilt pegging is used and the load is marked incomplete (cds.requires.ibp.detailedPegging.enabled: false = off)
-  const ibpPegOn = c.detailedPegging?.enabled !== false;
-  const [job, vName, supply, stock, capacity, pds, lanes, forecasts, ibpPegging] = await Promise.all([
+  // off when the caller does not need it (the planner workspaces: the rebuilt pegging is enough for them, and IBP does not
+  // recalculate the snapshot on every page load); the detailed view asks for it
+  const ibpPegOn = c.detailedPegging?.enabled !== false && detailedPegging !== false;
+  let forecastInfo = null; // why forecast fulfilment is not available, if so (not an incomplete load: IBP's own data / setup)
+  const [job, vName, supply, stock, capacity, pds, lanes, forecasts, ibpPegging, fcFulfilment] = await Promise.all([
     knownJob ? Promise.resolve(knownJob) : lastPlanningRun(pa, sims[0]).catch((e) => {
       const r = e.cause?.response ?? e.response;
       LOG.warn(`planning run job not read (${r ? `HTTP ${r.status}` : e.message}); the run keeps its default name`);
@@ -551,6 +560,14 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
       const r = e.cause?.response ?? e.response;
       LOG.warn(`IBP detailed pegging not read (${r ? `HTTP ${r.status} ${JSON.stringify(r.data?.error?.message || '').slice(0, 200)}` : e.message}); capacity trace from the rebuilt pegging`);
       return null;
+    }),
+    forecastFulfilmentFromIBP(pa, version).catch((e) => {
+      const r = e.cause?.response ?? e.response;
+      // IBP's reason without the database wrapper, e.g. "forecast consumption mode 102 not found"
+      const msg = String(r?.data?.error?.message?.value || e.message).split('\n')[0].replace(/^.*\]\s*/, '');
+      forecastInfo = `IBP could not provide the forecast fulfilment of this version (${r ? `HTTP ${r.status}: ` : ''}${msg.slice(0, 200)})`;
+      LOG.warn(`${pa} / ${version}: forecast fulfilment not read: ${forecastInfo}`);
+      return [];
     }),
   ]);
   if (!capacity.length && !notRead.includes('capacity')) notRead.push('capacity (empty)');
@@ -688,8 +705,12 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
   // capacity trace: which sales orders load each work center that reaches capacityTrace.minUtilizationPct (default 95)
   // in some week. A production order loads its PDS resources in the week of its receipt (ordered quantity × time per
   // unit: matches IBP's CAPACITYCONS); its load is split over the sales orders it is pegged to, the rest is unpegged.
+  // Supplier capacities (transportation-lane resources, in pieces) are all traced, whatever their load: which purchases
+  // load them and which sales orders those serve.
   const minPct = Number(c.capacityTrace?.minUtilizationPct ?? 95);
-  const traced = new Set(capacityRows.filter((x) => x.unit === 'H' && Number(x.utilization_pct) >= minPct).map((x) => x.resource));
+  const laneRes = new Set(lanes.map((x) => x.resource));
+  const traced = new Set(capacityRows.filter((x) => (x.unit === 'H' && Number(x.utilization_pct) >= minPct) ||
+    (laneRes.has(x.resource) && Number(x.constrained_load_hours) > 0)).map((x) => x.resource));
   const orderOf = Object.fromEntries(allOrders.map((o) => [o.order_id, o]));
   // sales orders and open forecast (order_id 'FC:<product>@<location>@<week>'), per supply element
   // shares of each receipt per sales order and forecast, over the whole pegging (not cut off for large orders)
@@ -704,10 +725,15 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
   const pegsBySupply = ibpPeg ? ibpPeg.shares : capPeg.shares();
   const drivers = new Map(), scrapHours = {};
   for (const r of supply) {
-    if (r.kind !== 'PRODUCTION' || !r.date || !(r.qty > 0) || outOfScope(r) || (runWeek && monday(r.date) < runWeek)) continue;
-    const res = (pdsBy[`${r.product}|${r.location}|${r.prodVersion}`] || pdsBy[`${r.product}|${r.location}|*`] || []).filter((x) => traced.has(x.resource));
+    if (!r.date || !(r.qty > 0) || outOfScope(r) || (runWeek && monday(r.date) < runWeek)) continue;
+    // production: its PDS resources (hours); purchases and subcontracting: the supplier capacity of their lane (pieces,
+    // capacity units per piece), booked in the week of the receipt like IBP's CAPACITYCONS
+    const buy = r.kind === 'PURCHASE' || r.kind === 'SUBCONTRACT';
+    if (r.kind !== 'PRODUCTION' && !buy) continue;
+    const res = (buy ? lanesOf(r).map((l) => ({ resource: l.resource, perUnit: l.perUnit }))
+      : pdsBy[`${r.product}|${r.location}|${r.prodVersion}`] || pdsBy[`${r.product}|${r.location}|*`] || []).filter((x) => traced.has(x.resource));
     if (!res.length) continue;
-    const wk = monday(r.date), factor = (r.ordered || r.qty) / r.qty;
+    const wk = monday(r.date), factor = buy ? 1 : (r.ordered || r.qty) / r.qty;
     const pegsOf = pegsBySupply[r.id] || [];
     const pegged = pegsOf.reduce((s, p) => s + p.pegged_qty, 0);
     // forecast of one product@location over all its weeks is one driver; its earliest week is its "requested" date
@@ -716,15 +742,17 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
       ? { id: p.order_id.replace(/@[^@]*$/, ''), qty: p.pegged_qty, ou: p.order_units, fcWeek: p.order_id.split('@').pop() }
       : { id: p.order_id, qty: p.pegged_qty, ou: p.order_units })), ...(r.qty - pegged > 0.01 ? [{ id: `#${r.product}`, qty: r.qty - pegged }] : [])];
     for (const x of res) {
-      const hours = (q) => (q * factor * x.secondsPerUnit) / 3600;
-      scrapHours[`${x.resource}|${wk}`] = (scrapHours[`${x.resource}|${wk}`] || 0) + hours(r.qty) - (r.qty * x.secondsPerUnit) / 3600;
-      // one driver per sales order (forecast, unpegged) and production order: the capacity trace shows the sales orders
-      // and, opened, the production orders behind each one; their hours add up to the order's and the week's load
-      const po = r.id.split(' ').pop().replace(/^0+/, '');
+      // load in the resource's unit: hours for work centers, capacity units (pieces) for supplier capacities
+      const hours = buy ? (q) => q * x.perUnit : (q) => (q * factor * x.secondsPerUnit) / 3600;
+      if (!buy) scrapHours[`${x.resource}|${wk}`] = (scrapHours[`${x.resource}|${wk}`] || 0) + hours(r.qty) - (r.qty * x.secondsPerUnit) / 3600;
+      // one driver per sales order (forecast, unpegged) and receipt: the capacity trace shows the sales orders and, opened,
+      // the planned orders (purchases: e.g. 'PR_ITM 1438581', document type kept for the label) behind each one; their
+      // load adds up to the order's and the week's load
+      const po = buy ? r.id.replace(/\/[^/]*$/, '').replace(/ 0+/, ' ') : r.id.split(' ').pop().replace(/^0+/, '');
       for (const part of parts) {
         const key = `${x.resource}|${wk}|${part.id}|${po}`;
         const d = drivers.get(key) || { resource: x.resource, wk, id: part.id, product: r.product, units: 0, ordered: 0, hours: 0, orderUnits: 0,
-          prod: new Set([po]), first: r.date, poQty: r.ordered || r.qty, secondsPerUnit: x.secondsPerUnit, compLoc: r.location };
+          prod: new Set([po]), first: r.date, poQty: r.ordered || r.qty, secondsPerUnit: buy ? x.perUnit : x.secondsPerUnit, compLoc: r.location };
         d.units += part.qty; d.ordered += part.qty * factor; d.hours += hours(part.qty); d.orderUnits += part.ou || 0;
         if (r.date < d.first) d.first = r.date;
         if (part.fcWeek && (!d.fcWeek || part.fcWeek < d.fcWeek)) d.fcWeek = part.fcWeek;
@@ -773,13 +801,19 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
     const key = `${dr.order_id}|${dr.component}|${dr.resource}`;
     if (!restOf.has(key)) {
       const o = orderOf[dr.order_id] || {};
+      // supplier capacity: a purchase of the component on this lane is "on" the resource; other purchases stay "bought"
+      const onSupplier = laneRes.has(dr.resource);
       const cov = (ibpPeg || capPeg).coverage(dr.order_id, dr.component, compLocOf.get(dr), (x) => {
         const r = typeof x === 'string' ? supplyById.get(x) : x; // IBP pegging passes the supply ID
+        if (r && r.kind !== 'PRODUCTION') { // only asked with allKinds (supplier capacities); null = its own kind
+          if (!r.date || !lanesOf(r).some((l) => l.resource === dr.resource)) return null;
+          return runWeek && monday(r.date) < runWeek ? 'BEFORE_RUN' : 'ON';
+        }
         if (!r?.date) return 'OTHER_RESOURCE';
         if (runWeek && monday(r.date) < runWeek) return 'BEFORE_RUN';
         if (outOfScope(r)) return 'OUT_OF_SCOPE';
         return pdsOf(r).some((x) => x.resource === dr.resource) ? 'ON' : 'OTHER_RESOURCE';
-      });
+      }, onSupplier);
       restOf.set(key, JSON.stringify({ np: notPlannedIds.has(noZeros(dr.order_id)) ? 1 : 0, ch: changedIds.has(noZeros(dr.order_id)) ? 1 : 0, runWeek, r: cov.reasons.map((x) => [x.why, x.product, x.location, x.units]) }).slice(0, 1000));
     }
     dr.rest_of_order = restOf.get(key);
@@ -810,6 +844,24 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
     uom: unitOf[p.product] || null,
     ...((b) => (b ? { resource: b.resource, resource_hours: hoursFor(b, p.pegged_qty) } : {}))(busiest(receiptById[p.supply_element], p.supply_date)),
   }));
+  // forecast elements (IBP's forecast orders) of the products and locations with forecast not on time, with their
+  // pegging traces (Pegging, order_id 'FC#<element>'): from IBP's pegging only (the rebuilt pegging has no elements)
+  const fcIssue = new Set(fcFulfilment.filter((x) => x.late_qty + x.uncovered_qty >= 1).map((x) => `${x.product}|${x.location}`));
+  const fcElements = ibpPeg ? ibpPeg.forecastElements(localDay).filter((e) => fcIssue.has(`${e.product}|${e.location}`) && e.date) : [];
+  const fcElementRows = fcElements.map((e) => ({ scenario, element_id: e.element_id, product: e.product, location: e.location, pegged_date: e.date,
+    week_date: monday(e.date), week: W(e.date), qty: e.qty, supply: e.supply }));
+  for (const e of fcElements) {
+    for (const p of ibpPeg.trace(e.order_id, { reqDate: e.date, qty: e.qty, planFrom: planStart, localDay })?.pegs || []) {
+      pegRows.push({
+        peg_id: `${tag}-${p.peg_id}`.slice(0, 40), scenario, parent_peg_id: p.parent_peg_id ? `${tag}-${p.parent_peg_id}`.slice(0, 40) : null,
+        order_id: e.order_id, customer: null, fg_product: e.product, peg_depth: p.peg_depth, bom_level: p.bom_level, product: p.product, location: p.location,
+        need_date: p.need_date, need_week: W(p.need_date), supply_type: p.supply_type, supply_element: p.supply_element,
+        supply_date: p.supply_date, supply_week: W(p.supply_date), pegged_qty: p.pegged_qty, order_req_week: W(e.date), backlog_recovery: false,
+        supplier: p.supplier, is_cause: Boolean(p.is_cause), uom: unitOf[p.product] || null,
+        ...((b) => (b ? { resource: b.resource, resource_hours: hoursFor(b, p.pegged_qty) } : {}))(busiest(receiptById[p.supply_element], p.supply_date)),
+      });
+    }
+  }
   // constraints only for orders that are not on time; the biggest one is primary
   const eventRows = traceEvents.filter((e) => byOrder[e.order_id] && byOrder[e.order_id].status !== 'ON_TIME').map((e, i) => {
     const o = byOrder[e.order_id];
@@ -842,12 +894,13 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
     orders_on_time_pct: orders.length ? Math.round((10000 * orders.filter((o) => o.status === 'ON_TIME').length) / orders.length) / 100 : 0,
   };
 
-  const { OrderFulfillment, ScenarioKPIs, Scenarios, PlanRuns, Pegging, ConstraintEvents, ComponentShortages, CapacityLoad, CapacityDrivers } = cds.entities('hx.ibp.explain');
+  const { OrderFulfillment, ScenarioKPIs, Scenarios, PlanRuns, Pegging, ConstraintEvents, ComponentShortages, CapacityLoad, CapacityDrivers, ForecastFulfillment, ForecastElements } = cds.entities('hx.ibp.explain');
+  const fcRows = fcFulfilment.map((x) => ({ ...x, scenario, week: W(x.week_date) }));
   mem.step('writing to the database', `${orders.length} orders, ${pegRows.length} pegging, ${capacityRows.length} capacity, ${driverRows.length} drivers`);
   await cds.tx(async (tx) => {
     await tx.run(DELETE.from(OrderFulfillment).where({ scenario }));
     await insertInBatches(tx, OrderFulfillment, orders);
-    for (const [entity, rows] of [[Pegging, pegRows], [ConstraintEvents, eventRows], [ComponentShortages, shortageRows], [CapacityLoad, capacityRows], [CapacityDrivers, driverRows]]) {
+    for (const [entity, rows] of [[Pegging, pegRows], [ConstraintEvents, eventRows], [ComponentShortages, shortageRows], [CapacityLoad, capacityRows], [CapacityDrivers, driverRows], [ForecastFulfillment, fcRows], [ForecastElements, fcElementRows]]) {
       await tx.run(DELETE.from(entity).where({ scenario }));
       await insertInBatches(tx, entity, rows);
     }
@@ -863,6 +916,7 @@ async function loadOrders({ planningArea, versionId, simulationVersionId } = {},
       version_id: version, version_name: vName, simulation_version: sims[0],
       not_planned: notPlanned.length ? notPlanned.join(', ').slice(0, 500) : null,
       changed_after_run: changed.length ? changed.join(', ') : null,
+      forecast_info: forecastInfo,
       description: (`Version ${version}${vName ? ` (${vName})` : ''}. ` + (job ? `Planning run ${job.text}: ${job.summary}. ` : '') + `Sales orders from IBP ${pa} / ${version}. Capacity trace${ibpPeg ? ', pegging trace and root causes (gating factors)' : ''} from ${pegSource}.${ibpPeg ? '' : ` Pegging of late orders reconstructed from IBP orders (date order, stock on hand = IBP initial stock${stock.length ? '' : ' (not available)'}, OBP priority rules not replayed).`}` +
         ` Week W00 starts ${zero}.` +
         (notPlanned.length ? ` ${notPlanned.length} not planned by IBP yet (no confirmation from a planning run) and left out: ${notPlanned.join(', ')}.` : '') +
@@ -929,7 +983,7 @@ function describeRun(job, params) {
     `finished ${v2date(job.JobEndDateTime)?.slice(0, 16).replace('T', ' ')} UTC`,
     job.JobLogStatus === 'W' && 'with warnings', job.JobLogStatus === 'E' && 'with errors'].filter(Boolean);
   return {
-    jobName: job.JobName, text: job.JobText, finishedAt: v2date(job.JobEndDateTime), template: job.TemplateName, summary: bits.join(', '),
+    jobName: job.JobName, text: job.JobText, createdBy: job.JobCreator || null, finishedAt: v2date(job.JobEndDateTime), template: job.TemplateName, summary: bits.join(', '),
     simulationVersionId: params.P_SIMVE ? Number(params.P_SIMVE) : null, scenarioId: params.P_SIMID || null,
     planningDate, // the run's planning date (P_DATE)
     planningStart, referenceDay: ref, // the first day it plans from (reference day applied)
@@ -1066,6 +1120,29 @@ async function forecastFromIBP(pa, version) {
   return rows.filter((r) => Number(r[kf]) > 0).map((r) => {
     const date = localDay(r[period]);
     return { id: `FC:${r.PRDID}@${r.LOCID}@${date}`, product: r.PRDID, location: r.LOCID, date, qty: Number(r[kf]) };
+  });
+}
+
+/**
+ * Forecast fulfilment of an order-based version per product, location and week of the forecast: open forecast
+ * (FORECASTOPEN, not consumed by sales orders) and how the run fulfils it, summed over the forecast priority classes
+ * (FORECASTCONSTRINTIME / FORECASTCONSTRLATE with suffix '', 1, 2, 3; cds.requires.ibp.forecastFulfilment): on time,
+ * late, and not covered = open − on time − late. Weeks without open forecast are left out (e.g. FG126, outside the run).
+ */
+async function forecastFulfilmentFromIBP(pa, version) {
+  const c = cfg();
+  const ff = c.forecastFulfilment || {};
+  const period = ff.period || 'PERIODID4_TSTAMP', classes = ff.classes || ['', '1', '2', '3'];
+  const open = ff.open || 'FORECASTOPEN', inTime = ff.inTime || 'FORECASTCONSTRINTIME', late = ff.late || 'FORECASTCONSTRLATE';
+  const at = (t) => `datetime'${new Date(t).toISOString().slice(0, 10)}T00:00:00'`;
+  const now = Date.now();
+  const flt = `${period} ge ${at(now - 56 * 864e5)} and ${period} lt ${at(now + 420 * 864e5)} and VERSIONID eq '${String(version).replace(/'/g, "''")}'`;
+  const kfs = [open, ...classes.flatMap((k) => [`${inTime}${k}`, `${late}${k}`])];
+  const rows = await get(`${c.servicePath || '/sap/opu/odata/IBP/PLANNING_DATA_API_SRV'}/${c.mapping?.entitySet || pa}?$select=PRDID,LOCID,${period},${kfs.join(',')}&$filter=${encodeURIComponent(flt)}&$format=json`);
+  const n = (x) => Number(x) || 0, r2 = (x) => Math.round(x * 100) / 100;
+  return rows.filter((r) => n(r[open]) > 0).map((r) => {
+    const o = n(r[open]), t = classes.reduce((s, k) => s + n(r[`${inTime}${k}`]), 0), l = classes.reduce((s, k) => s + n(r[`${late}${k}`]), 0);
+    return { product: r.PRDID, location: r.LOCID, week_date: monday(localDay(r[period])), open_qty: r2(o), on_time_qty: r2(t), late_qty: r2(l), uncovered_qty: r2(Math.max(0, o - t - l)) };
   });
 }
 

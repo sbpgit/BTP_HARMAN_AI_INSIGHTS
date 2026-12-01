@@ -131,6 +131,11 @@ module.exports = function repo(range = null) {
     gaps: (scenario, product, customer) => (r ? gapsInRange(scenario, { product, ...(customer ? { customer } : {}) })
       : SELECT.from(E.CoverageGaps).where({ scenario, product, ...(customer ? { customer } : {}) })),
     coverageGaps: (scenario) => (r ? gapsInRange(scenario) : SELECT.from(E.CoverageGaps).where({ scenario }).orderBy('uncovered_qty desc')),
+    // order-based runs: forecast fulfilment of a product at a location (weeks of the range), and the traced resources
+    // that make the product or one of its components
+    forecastFulfilment: (scenario, product, location) => byWeek(SELECT.from(E.ForecastFulfillment).where({ scenario, product, location })).orderBy('week_date'),
+    makingResources: async (scenario, product) => (await SELECT.distinct.from(E.CapacityDrivers).columns('resource')
+      .where`scenario = ${scenario} and (product = ${product} or component = ${product})`).map((x) => x.resource),
     coverage: (scenario, product, customer) => byWeek(SELECT.from(E.DemandCoverage).where({ scenario, product, ...(customer ? { customer } : {}) })).orderBy('week'),
     stock: (scenario, product) => byStock(SELECT.from(E.ComponentShortages).where({ scenario, product })).orderBy('location', 'week'),
     stockBelowSafety: (scenario) => byStock(SELECT.from(E.ComponentShortages).where({ scenario, shortage_flag: true })).orderBy('week'),

@@ -1,14 +1,32 @@
 {
   "scopes": [
-    { "name": "$XSAPPNAME.Planner", "description": "Read plans and request explanations" },
-    { "name": "$XSAPPNAME.PlanningAdmin", "description": "Ingest / sync planning runs from IBP" }
+    { "name": "$XSAPPNAME.DemandPlanner", "description": "Demand planner: act on demand plan recommendations (adjust plan, cleanse history, adopt models)" },
+    { "name": "$XSAPPNAME.SupplyPlanner", "description": "Supply planner: act on supply recommendations (capacity what-if and planning run, lead times)" },
+    { "name": "$XSAPPNAME.DeploymentPlanner", "description": "Deployment planner: act on deployment recommendations (stock moves)" },
+    { "name": "$XSAPPNAME.TransportPlanner", "description": "Transport planner: act on transport exceptions" },
+    { "name": "$XSAPPNAME.Admin", "description": "Admin: every planner's actions and the auto-approve rules" },
+    { "name": "$XSAPPNAME.Viewer", "description": "Read only: recommendations, exceptions, explanations" },
+    { "name": "$XSAPPNAME.Planner", "description": "Earlier role: read and load planning runs (same as Viewer)" },
+    { "name": "$XSAPPNAME.PlanningAdmin", "description": "Earlier role: same as Admin" }
   ],
   "role-templates": [
+    { "name": "DemandPlanner", "scope-references": ["$XSAPPNAME.DemandPlanner"] },
+    { "name": "SupplyPlanner", "scope-references": ["$XSAPPNAME.SupplyPlanner"] },
+    { "name": "DeploymentPlanner", "scope-references": ["$XSAPPNAME.DeploymentPlanner"] },
+    { "name": "TransportPlanner", "scope-references": ["$XSAPPNAME.TransportPlanner"] },
+    { "name": "Admin", "scope-references": ["$XSAPPNAME.Admin"] },
+    { "name": "Viewer", "scope-references": ["$XSAPPNAME.Viewer"] },
     { "name": "Planner", "scope-references": ["$XSAPPNAME.Planner"] },
     { "name": "PlanningAdmin", "scope-references": ["$XSAPPNAME.Planner", "$XSAPPNAME.PlanningAdmin"] }
   ],
   "role-collections": [
+    { "name": "HX_IBP_Explainer_DemandPlanner", "role-template-references": ["$XSAPPNAME.DemandPlanner"] },
+    { "name": "HX_IBP_Explainer_SupplyPlanner", "role-template-references": ["$XSAPPNAME.SupplyPlanner"] },
+    { "name": "HX_IBP_Explainer_DeploymentPlanner", "role-template-references": ["$XSAPPNAME.DeploymentPlanner"] },
+    { "name": "HX_IBP_Explainer_TransportPlanner", "role-template-references": ["$XSAPPNAME.TransportPlanner"] },
+    { "name": "HX_IBP_Explainer_Viewer", "role-template-references": ["$XSAPPNAME.Viewer"] },
     { "name": "HX_IBP_Explainer_Planner", "role-template-references": ["$XSAPPNAME.Planner"] },
+    { "name": "HX_IBP_Explainer_Administrator", "role-template-references": ["$XSAPPNAME.Admin"] },
     { "name": "HX_IBP_Explainer_Admin", "role-template-references": ["$XSAPPNAME.PlanningAdmin"] }
   ],
   "oauth2-configuration": { "redirect-uris": ["https://*.hana.ondemand.com/**"] }
